@@ -42,4 +42,8 @@ data class ItineraryStopEntity(
     /** When it was ticked (epoch ms), null when not visited. */
     val visitedAt: Long?,
     val addedAt: Long,
+    /** 7B: which day of the trip (1 = the first), null = not scheduled. */
+    val dayIndex: Int? = null,
+    /** 7B: the travellers' note ("Book tickets online"). */
+    val note: String? = null,
 )

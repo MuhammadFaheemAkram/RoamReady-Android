@@ -6,6 +6,11 @@
     <!-- 7A: the real online/offline banner (ConnectivityNetworkMonitor) and
          WorkManager's "sync when online" constraint read the network state. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 7B: Near me (coarse is enough; asked when the screen opens) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 7B: pushes (asked once, Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".RoamReadyApp"
@@ -21,6 +26,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.RoamReady"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -28,7 +34,35 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 7B: invite links, roamready://invite/<token> (the API's InviteCreated.url).
+                 A custom scheme, not an https App Link: those need a real domain
+                 with a verified assetlinks.json. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="roamready" android:host="invite" />
+            </intent-filter>
         </activity>
+
+        <!-- 7B: Firebase Cloud Messaging: pushes while the app is open, new tokens. -->
+        <service
+            android:name=".core.push.RoamReadyMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- 7B: for pushes Android shows itself (app in the background). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="trips" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_roamready" />
 
         <!-- 7A: WorkManager is started by RoamReadyApp (Configuration.Provider),
              so the sync worker can be given its dependencies. Remove the

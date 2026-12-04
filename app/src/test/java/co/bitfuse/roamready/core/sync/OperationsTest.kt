@@ -51,4 +51,38 @@ class OperationsTest {
         assertEquals("Lisbon", Operations.cleanTitle("  Lisbon  "))
         assertEquals(80, Operations.cleanTitle("x".repeat(200)).length)
     }
+
+    /** 7B: the planning operations, field for field as the server accepted them. */
+    @Test
+    fun `planning operations have the fields the server accepted`() {
+        val recorded = Contract.json.parseToJsonElement(Contract.text("sync_push_planning_request.json"))
+            .jsonObject.getValue("operations").jsonArray.map { it.jsonObject }
+        fun fieldsOf(type: String): Set<String> = recorded.first { it.getValue("type").jsonPrimitive.content == type }.keys
+
+        assertEquals(fieldsOf("SET_TRIP_DATES"), Operations.setTripDates("t", "2027-05-12", "2027-05-13").json.keys)
+        assertEquals(fieldsOf("SET_STOP_DAY"), Operations.setStopDay("s", 1).json.keys)
+        assertEquals(fieldsOf("SET_STOP_NOTE"), Operations.setStopNote("s", "Book").json.keys)
+    }
+
+    @Test
+    fun `removing dates, a day or a note sends an explicit null`() {
+        val dates = Operations.setTripDates("t", null, null).json
+        assertEquals(kotlinx.serialization.json.JsonNull, dates.getValue("startDate"))
+        assertEquals(kotlinx.serialization.json.JsonNull, dates.getValue("endDate"))
+        assertEquals(kotlinx.serialization.json.JsonNull, Operations.setStopDay("s", null).json.getValue("dayIndex"))
+        assertEquals(kotlinx.serialization.json.JsonNull, Operations.setStopNote("s", null).json.getValue("note"))
+    }
+
+    /** The server's proposals (recorded /optimize answer) become operations with a fresh opId. */
+    @Test
+    fun `a proposal becomes an operation of ours`() {
+        val proposals = Contract.json.parseToJsonElement(Contract.text("optimize.json"))
+            .jsonObject.getValue("operations").jsonArray.map { it.jsonObject }
+        val proposal = proposals.first()
+        val operation = Operations.fromProposal(proposal)
+        assertEquals("MOVE_STOP", operation.type)
+        assertEquals(proposal.getValue("stopId").jsonPrimitive.content, operation.entityId)
+        assertEquals(operation.opId, operation.json.getValue("opId").jsonPrimitive.content)
+        assertEquals(proposal.getValue("sortKey"), operation.json.getValue("sortKey"))
+    }
 }

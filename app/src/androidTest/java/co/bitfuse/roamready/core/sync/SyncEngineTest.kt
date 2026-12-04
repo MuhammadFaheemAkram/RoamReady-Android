@@ -14,7 +14,7 @@ import co.bitfuse.roamready.core.database.entity.ItineraryEntity
 import co.bitfuse.roamready.core.database.entity.ItineraryStopEntity
 import co.bitfuse.roamready.core.database.entity.PendingOperationEntity
 import co.bitfuse.roamready.core.datastore.RoamReadyPreferencesDataSource
-import co.bitfuse.roamready.core.datastore.SessionLocalDataSource
+import co.bitfuse.roamready.core.datastore.CurrentAccount
 import co.bitfuse.roamready.core.network.RoamReadyApi
 import co.bitfuse.roamready.domain.model.Account
 import java.io.File
@@ -79,8 +79,11 @@ class SyncEngineTest {
         val preferences = RoamReadyPreferencesDataSource(
             PreferenceDataStoreFactory.create(scope = scope) { File(context.cacheDir, "sync-test-${UUID.randomUUID()}.preferences_pb") },
         )
-        val session = SessionLocalDataSource(context)
-        session.save(Account("u1", "demo@roamready.app", "Demo", "TRAVELLER"))
+        // A signed-in account WITHOUT the app's real session file (these tests
+        // run inside the installed app: they must not sign its user out).
+        val session = object : CurrentAccount {
+            override val currentAccount = MutableStateFlow<Account?>(Account("u1", "demo@roamready.app", "Demo", "TRAVELLER"))
+        }
 
         val api = Retrofit.Builder()
             .baseUrl(server.url("/api/v1/"))
@@ -96,7 +99,6 @@ class SyncEngineTest {
 
     @After
     fun tearDown() = runBlocking {
-        SessionLocalDataSource(context).clear()
         if (::database.isInitialized) database.close()
         if (::server.isInitialized) runCatching { server.shutdown() }
         if (::scope.isInitialized) scope.cancel()
@@ -221,6 +223,24 @@ class SyncEngineTest {
         assertEquals(1, database.pendingOperationDao().count())
     }
 
+    /** 7B: a trip someone shared with me: its dates, days, notes and members arrive with the pull. */
+    @Test
+    fun aSharedTripArrivesWithDatesDaysNotesAndMembers() = runBlocking {
+        fake.firstPull = "sync_pull_shared.json"
+
+        assertEquals(SyncResult.Success, engine.sync())
+
+        val trip = database.itineraryDao().getAllItineraries().single()
+        assertEquals("EDITOR", trip.role)
+        assertEquals("2027-05-12", trip.startDate)
+        assertEquals("2027-05-13", trip.endDate)
+        val stops = database.itineraryDao().getStops(trip.id)
+        assertTrue(stops.any { it.dayIndex == 1 })
+        assertTrue(stops.any { it.note == "Book tickets online" })
+        val members = database.tripMemberDao().observeMembers(trip.id).first()
+        assertEquals(listOf("Sara Owner", "Ali Friend"), members.map { it.name }) // the owner first
+    }
+
     @Test
     fun signedOutDoesNothing() = runBlocking {
         tokens.state.value = SessionState.LoggedOut
@@ -273,6 +293,7 @@ class SyncEngineTest {
         val rejectTypes = mutableSetOf<String>()
         var onPull: (() -> Unit)? = null
         var pullDelta = "sync_pull_empty.json"
+        var firstPull = "sync_pull_first.json"
         var resetCursor = false
         var corruptPack = false
         val etag = "\"m-test\""
@@ -344,7 +365,7 @@ class SyncEngineTest {
 
         private fun pull(path: String): MockResponse {
             onPull?.invoke()
-            if (!path.contains("cursor=")) return jsonResponse(asset("sync_pull_first.json").toString(Charsets.UTF_8))
+            if (!path.contains("cursor=")) return jsonResponse(asset(firstPull).toString(Charsets.UTF_8))
             if (resetCursor) {
                 resetCursor = false
                 return jsonResponse(asset("error_sync_reset.json").toString(Charsets.UTF_8)).setResponseCode(409)

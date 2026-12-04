@@ -21,11 +21,20 @@ private val Context.sessionDataStore by preferencesDataStore(name = "roamready_s
  * NOT the tokens: those are secrets and live only in the encrypted
  * TokenStore (core/auth).
  */
+/**
+ * "Who is signed in?" for code that only READS it (the sync engine). An
+ * interface so device tests can answer without touching the app's real
+ * session file (the tests run inside the installed app's process).
+ */
+interface CurrentAccount {
+    val currentAccount: Flow<Account?>
+}
+
 @Singleton
 class SessionLocalDataSource @Inject constructor(
     @param:ApplicationContext private val context: Context,
-) {
-    val currentAccount: Flow<Account?> = context.sessionDataStore.data.map { preferences ->
+) : CurrentAccount {
+    override val currentAccount: Flow<Account?> = context.sessionDataStore.data.map { preferences ->
         val id = preferences[Keys.id]
         if (id.isNullOrBlank()) {
             null

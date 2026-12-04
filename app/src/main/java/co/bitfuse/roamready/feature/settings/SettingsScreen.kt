@@ -38,6 +38,7 @@ import co.bitfuse.roamready.core.designsystem.component.InlineError
 fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { viewModel.refreshAccountSettings() }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -57,6 +58,9 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
         onConfirmSignOut = viewModel::confirmSignOut,
         onCancelSignOut = viewModel::cancelSignOut,
         onDismissError = viewModel::dismissError,
+        onDistanceUnitChanged = viewModel::setDistanceUnit,
+        onCollaboratorAlertsChanged = viewModel::setCollaboratorAlerts,
+        onTripRemindersChanged = viewModel::setTripReminders,
     )
 }
 
@@ -74,6 +78,9 @@ fun SettingsScreen(
     onCancelSignOut: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
+    onDistanceUnitChanged: (String) -> Unit = {},
+    onCollaboratorAlertsChanged: (Boolean) -> Unit = {},
+    onTripRemindersChanged: (Boolean) -> Unit = {},
 ) {
     if (uiState.showSignOutDialog) {
         // 7A: unsent changes are lost on sign-out; say so, with the number.
@@ -125,6 +132,33 @@ fun SettingsScreen(
                 }
             }
             item {
+                // 7B: saved on the server, for every phone of the account.
+                SettingsSection("Trips and notifications") {
+                    ToggleRow(
+                        "Shared trip changes",
+                        "A push when someone changes a trip you share",
+                        uiState.collaboratorAlerts,
+                        onCollaboratorAlertsChanged,
+                    )
+                    ToggleRow(
+                        "Trip reminders",
+                        "The evening before a trip starts (18:00 in its city)",
+                        uiState.tripReminders,
+                        onTripRemindersChanged,
+                    )
+                    Text("Distances", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = uiState.distanceUnit == "KM", onClick = { onDistanceUnitChanged("KM") }, label = { Text("Kilometres") })
+                        FilterChip(selected = uiState.distanceUnit == "MI", onClick = { onDistanceUnitChanged("MI") }, label = { Text("Miles") })
+                    }
+                    Text(
+                        "These are saved on your account and need a connection to change.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item {
                 SettingsSection("Appearance") {
                     ToggleRow("Dark mode", "Use the dark RoamReady color scheme", uiState.darkModeEnabled, onDarkModeChanged)
                     ToggleRow("Dynamic color", "Use device colors on Android 12+", uiState.dynamicColorEnabled, onDynamicColorChanged)
@@ -156,7 +190,7 @@ fun SettingsScreen(
             item {
                 SettingsSection("About") {
                     Text("RoamReady")
-                    Text("Offline-first travel guide · Version 1.1.0")
+                    Text("Offline-first travel guide · Version 1.2.0")
                     Text(
                         "Room is the source of truth. Your changes are saved here first and synced with the RoamReady API; cities arrive as offline packs.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

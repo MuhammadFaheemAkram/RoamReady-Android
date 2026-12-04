@@ -11,6 +11,10 @@ data class SettingsUiState(
     val accountEmail: String = "",
     val pendingChanges: Int = 0,
     val showSignOutDialog: Boolean = false,
+    /** 7B: the account's settings on the server (every phone of the account). */
+    val distanceUnit: String = "KM",
+    val collaboratorAlerts: Boolean = true,
+    val tripReminders: Boolean = true,
     val errorMessage: String? = null,
 )
 

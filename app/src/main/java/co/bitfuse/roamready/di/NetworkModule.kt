@@ -7,6 +7,8 @@ import co.bitfuse.roamready.core.auth.InstallationIdProvider
 import co.bitfuse.roamready.core.auth.InstallationIdStore
 import co.bitfuse.roamready.core.auth.TokenAuthenticator
 import co.bitfuse.roamready.core.auth.TokenStore
+import co.bitfuse.roamready.core.datastore.CurrentAccount
+import co.bitfuse.roamready.core.datastore.SessionLocalDataSource
 import co.bitfuse.roamready.core.network.AuthApi
 import co.bitfuse.roamready.core.network.ConnectivityNetworkMonitor
 import co.bitfuse.roamready.core.network.NetworkMonitor
@@ -121,4 +123,8 @@ abstract class NetworkBindingsModule {
     @Binds
     @Singleton
     abstract fun bindInstallationIdProvider(store: InstallationIdStore): InstallationIdProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindCurrentAccount(source: SessionLocalDataSource): CurrentAccount
 }

@@ -10,9 +10,11 @@
 - Phase 6: settings, reactive themes, auto-sync policy, demo reset, final docs, and CI.
 - Phase 7A (`feature/api-binding`): the RoamReady API. Accounts and a session gate; the catalog from city packs (manifest + SHA-256-checked downloads); saved places and trips synced through an outbox and a pull cursor (WorkManager); Room v2 with a migration that keeps and uploads v1's data; ConnectivityManager monitoring; itinerary rename, delete and reorder. See [PHASE_7A_SUMMARY.md](PHASE_7A_SUMMARY.md).
 
+- Phase 7B (`feature/api-binding`): shared trips (invite links, preview and join, roles, leave, activity); trip dates and days, notes, the route computed on the phone, Optimize route and Split into days (server proposals), Open in Maps; Near me (offline fallback); FCM push (Firebase project `roamready-1a9b6`); account settings (alerts, reminders, KM/MI). Room v3. See [PHASE_7B_SUMMARY.md](PHASE_7B_SUMMARY.md).
+
 ## Next
 
-- Phase 7B: shared trips (invites, members, activity); trip dates and days, route distances, "Optimize route", "Split into days", "Open in Maps"; "Near me" in Places; FCM push.
+- iOS 7A / 7B (the same API; Android is the spec).
 
 ## Later candidates
 

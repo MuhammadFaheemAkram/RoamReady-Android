@@ -110,6 +110,59 @@ class MigrationTest {
         db.close()
     }
 
+    /**
+     * 7B: v2 -> v3 adds dates, days, notes and members, and RESETS THE PULL
+     * CURSOR (7A's pulls skipped those fields and moved past them).
+     */
+    @Test
+    fun v2GetsPlanningColumnsAndPullsFromTheStartAgain() {
+        helper.createDatabase(DB_NAME, 2).apply {
+            execSQL("INSERT INTO itineraries (id, title, cityId, createdAt, role) VALUES ('t1', 'Lisbon', 'lisbon', 1, 'OWNER')")
+            execSQL(
+                "INSERT INTO itinerary_stops (id, itineraryId, placeId, cityId, name, description, category, imageUrl, rating, " +
+                    "latitude, longitude, sortKey, isVisited, visitedAt, addedAt) VALUES ('s1', 't1', 'belem-tower', 'lisbon', " +
+                    "'Belém', 'd', 'LANDMARK', 'i', 4.6, 38.69, -9.21, 'V', 0, NULL, 1)",
+            )
+            execSQL("INSERT INTO sync_state (id, pullCursor, manifestEtag) VALUES (1, '683798.0', '\"m-1\"')")
+            execSQL(
+                "INSERT INTO pending_operations (opId, type, entityId, payload, createdAt) VALUES ('op1', 'RENAME_TRIP', 't1', '{}', 1)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(DB_NAME, 3, true, MIGRATION_2_3)
+
+        db.query("SELECT pullCursor, manifestEtag FROM sync_state").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertTrue(cursor.isNull(0)) // the next sync pulls everything
+            assertEquals("\"m-1\"", cursor.getString(1)) // the catalog is fine: no re-download
+        }
+        db.query("SELECT startDate, dayIndex, note FROM itineraries JOIN itinerary_stops ON itineraryId = itineraries.id").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertTrue(cursor.isNull(0) && cursor.isNull(1) && cursor.isNull(2))
+        }
+        db.query("SELECT COUNT(*) FROM pending_operations").use { cursor ->
+            cursor.moveToFirst()
+            assertEquals(1, cursor.getInt(0)) // unsent changes are kept
+        }
+        db.close()
+    }
+
+    /** A phone that skipped 7A: v1 -> v2 -> v3 in one go. */
+    @Test
+    fun v1GoesStraightToV3() {
+        helper.createDatabase(DB_NAME, 1).apply {
+            execSQL("INSERT INTO itineraries (id, title, cityId, createdAt) VALUES ('trip-1b4e28ba-2fa1-11d2-883f-0016d3cca427', 'Old trip', 'lisbon', 1)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB_NAME, 3, true, MIGRATION_1_2, MIGRATION_2_3)
+        db.query("SELECT COUNT(*) FROM pending_operations WHERE type = 'CREATE_TRIP'").use { cursor ->
+            cursor.moveToFirst()
+            assertEquals(1, cursor.getInt(0))
+        }
+        db.close()
+    }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
     }

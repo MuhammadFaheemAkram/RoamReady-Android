@@ -10,10 +10,15 @@ import co.bitfuse.roamready.data.mapper.toStopEntity
 import co.bitfuse.roamready.domain.model.Itinerary
 import co.bitfuse.roamready.domain.order.FractionalIndex
 import co.bitfuse.roamready.domain.repository.ItineraryRepository
+import co.bitfuse.roamready.domain.planning.TripDays
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Trips and stops (7A). Each change = the Room row(s) + ONE sync operation,
@@ -44,6 +49,8 @@ class ItineraryRepositoryImpl @Inject constructor(
                 cityId = itinerary.cityId,
                 places = stops.filter { it.itineraryId == itinerary.id }.map { it.toDomain() },
                 role = itinerary.role,
+                startDate = itinerary.startDate,
+                endDate = itinerary.endDate,
             )
         }
     }
@@ -53,7 +60,7 @@ class ItineraryRepositoryImpl @Inject constructor(
         itineraryDao.observeStops(itineraryId),
     ) { itinerary, stops ->
         itinerary?.let {
-            Itinerary(it.id, it.title, it.cityId, stops.map { stop -> stop.toDomain() }, it.role)
+            Itinerary(it.id, it.title, it.cityId, stops.map { stop -> stop.toDomain() }, it.role, it.startDate, it.endDate)
         }
     }
 
@@ -134,6 +141,71 @@ class ItineraryRepositoryImpl @Inject constructor(
         }
         itineraryDao.setSortKey(stopId, sortKey)
         enqueue(Operations.moveStop(stopId, sortKey))
+    }
+
+    // ------------------------------------------------------------------ 7B: dates, days, notes
+
+    /**
+     * Calendar dates in the trip's city, both or neither. Shortening the trip
+     * un-schedules the stops on days that no longer exist (the server does
+     * the same, so phone and server agree before the next pull).
+     */
+    override suspend fun setDates(itineraryId: String, startDate: String?, endDate: String?) = localWriter.write {
+        require((startDate == null) == (endDate == null)) { "Choose both a first and a last day." }
+        var days = 0
+        if (startDate != null && endDate != null) {
+            val start = LocalDate.parse(startDate)
+            val end = LocalDate.parse(endDate)
+            require(!end.isBefore(start)) { "The last day is before the first." }
+            days = TripDays.dayCount(start, end)
+            require(days <= TripDays.MAX_TRIP_DAYS) { "A trip can be up to ${TripDays.MAX_TRIP_DAYS} days long." }
+        }
+        editableTrip(itineraryId)
+        itineraryDao.setDates(itineraryId, startDate, endDate)
+        for (stop in itineraryDao.getStops(itineraryId)) {
+            val day = stop.dayIndex ?: continue
+            if (day > days) itineraryDao.setDay(stop.id, null)
+        }
+        enqueue(Operations.setTripDates(itineraryId, startDate, endDate))
+    }
+
+    override suspend fun setStopDay(stopId: String, dayIndex: Int?) = localWriter.write {
+        val stop = itineraryDao.getStop(stopId) ?: return@write
+        val trip = editableTrip(stop.itineraryId)
+        if (dayIndex != null) {
+            val start = requireNotNull(trip.startDate) { "Give the trip dates before planning its days." }
+            val days = TripDays.dayCount(LocalDate.parse(start), LocalDate.parse(trip.endDate))
+            require(dayIndex in 1..days) { "This trip has $days day(s)." }
+        }
+        itineraryDao.setDay(stopId, dayIndex)
+        enqueue(Operations.setStopDay(stopId, dayIndex))
+    }
+
+    override suspend fun setStopNote(stopId: String, note: String?) = localWriter.write {
+        val stop = itineraryDao.getStop(stopId) ?: return@write
+        editableTrip(stop.itineraryId)
+        val clean = note?.trim()?.take(Operations.MAX_NOTE_LENGTH)?.takeIf { it.isNotEmpty() }
+        itineraryDao.setNote(stopId, clean)
+        enqueue(Operations.setStopNote(stopId, clean))
+    }
+
+    /**
+     * The server's proposals (Optimize route, Split into days), APPLIED like
+     * the traveller's own edits: locally at once, and each pushed with a new
+     * opId. All in one transaction: never half an optimization.
+     */
+    override suspend fun applyProposals(itineraryId: String, proposals: List<JsonObject>) = localWriter.write {
+        editableTrip(itineraryId)
+        for (proposal in proposals) {
+            val operation = Operations.fromProposal(proposal)
+            val stopId = operation.entityId
+            when (operation.type) {
+                Operations.MOVE_STOP -> itineraryDao.setSortKey(stopId, proposal.getValue("sortKey").jsonPrimitive.content)
+                Operations.SET_STOP_DAY -> itineraryDao.setDay(stopId, proposal["dayIndex"]?.jsonPrimitive?.intOrNull)
+                else -> continue // a proposal this version doesn't know: not applied, not sent
+            }
+            enqueue(operation)
+        }
     }
 
     /** A trip I may change: it exists, and I'm its owner or an editor. */

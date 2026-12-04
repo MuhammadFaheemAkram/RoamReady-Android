@@ -1,4 +1,4 @@
-# Backend integration (Phase 7A)
+# Backend integration (Phases 7A and 7B)
 
 RoamReady talks to the **RoamReady API**, a FastAPI + PostGIS backend in
 `~/BitFuse/Python/roamready-api`. This branch (`feature/api-binding`) holds
@@ -46,7 +46,58 @@ Sign up in the app, or use the API's demo accounts (`demo@roamready.app`,
 | Every sync, 2 | `GET /me/sync/pull?cursor=` (pages until `hasMore` is false) |
 | Every sync, 3 | `GET /packs/manifest` (`If-None-Match`), then `GET /static/packs/<city>.<hash>.json.gz` for changed cities only |
 
+| 7B: a trip | `POST /me/trips/{id}/optimize`, `/split-days` (proposals); `GET /me/trips/{id}/activity` |
+| 7B: sharing | `POST /me/trips/{id}/invites`; `POST /invites/preview`, `/invites/accept`; `PATCH`/`DELETE /me/trips/{id}/members/{userId}`; `POST /me/trips/{id}/leave` |
+| 7B: Near me | `GET /places/nearby?lat=&lng=&radiusM=5000&limit=20` |
+| 7B: account | `GET`/`PATCH /settings`; `PUT /me/devices/{installationId}` (the FCM token) |
+
 The catalog comes ONLY from packs; the app doesn't call `/cities` or `/places`.
+The route's distances are computed on the phone (the same formulas as
+`GET /me/trips/{id}/route`, checked in `RoutePlannerTest`), so the app doesn't call it.
+
+## Invite links (7B)
+
+The API's invite URL is `roamready://invite/<token>`; the app's
+`MainActivity` has an intent filter for it. To open one on the emulator:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "roamready://invite/<token>" co.bitfuse.roamready
+```
+
+Or paste the link in Itinerary › "Join a friend's trip".
+
+## Push (7B)
+
+The Firebase project is `roamready-1a9b6` (Android app `co.bitfuse.roamready`). Neither file is committed: get them from the Firebase console. Without them the app still builds and runs, with push off.
+
+1. `google-services.json` goes in `app/`. It is gitignored, and the Gradle plugin is applied only when the file exists.
+2. The service-account key goes in `roamready-api/secrets/firebase-service-account.json` (folder 700, file 600).
+3. In the API's `.env`, set `PUSH_PROVIDER=fcm` and `FIREBASE_CREDENTIALS_FILE=secrets/firebase-service-account.json`, then restart the API and the worker.
+4. Check it: `PYTHONPATH=. .venv/bin/python -m scripts.check_fcm` (a dry run). Add `--token <the device's token>` for a real test push.
+
+The server sends two kinds of push:
+- `trips` (`{type: TRIP_ACTIVITY, tripId}`): a shared trip changed;
+- `reminders` (`{type: TRIP_REMINDER, tripId}`): the evening before a trip starts.
+
+A tap opens the trip.
+
+## Near me on the emulator
+
+The emulator starts in Mountain View. Set a test position in Lisbon (Rossio):
+
+```bash
+adb shell appops set com.android.shell android:mock_location allow
+```
+
+```bash
+adb shell cmd location providers add-test-provider gps
+```
+
+```bash
+adb shell cmd location providers set-test-provider-location gps --location 38.7139,-9.1394
+```
+
+(`adb emu geo fix` answered OK but didn't move the location service here.)
 
 ## Contract fixtures
 

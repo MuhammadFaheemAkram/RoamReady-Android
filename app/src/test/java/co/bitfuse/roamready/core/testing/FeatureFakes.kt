@@ -3,6 +3,7 @@ package co.bitfuse.roamready.core.testing
 import co.bitfuse.roamready.core.common.time.Clock
 import co.bitfuse.roamready.domain.model.CacheStatus
 import co.bitfuse.roamready.domain.model.Account
+import co.bitfuse.roamready.domain.model.AccountSettings
 import co.bitfuse.roamready.domain.model.AppSettings
 import co.bitfuse.roamready.domain.model.AuthSession
 import co.bitfuse.roamready.domain.model.City
@@ -12,6 +13,7 @@ import co.bitfuse.roamready.domain.model.Place
 import co.bitfuse.roamready.domain.model.PlaceCategory
 import co.bitfuse.roamready.domain.model.SyncLog
 import co.bitfuse.roamready.domain.model.SyncState
+import co.bitfuse.roamready.domain.repository.AccountSettingsRepository
 import co.bitfuse.roamready.domain.repository.AuthRepository
 import co.bitfuse.roamready.domain.repository.CityRepository
 import co.bitfuse.roamready.domain.repository.ItineraryRepository
@@ -23,6 +25,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonObject
 
 class FakeClock(var now: Long = 10_000L) : Clock {
     override fun currentTimeMillis(): Long = now
@@ -192,8 +195,47 @@ class FakeItineraryRepository : ItineraryRepository {
         }
     }
 
+    // 7B
+    val appliedProposals = mutableListOf<JsonObject>()
+
+    override suspend fun setDates(itineraryId: String, startDate: String?, endDate: String?) =
+        updateTrip(itineraryId) { it.copy(startDate = startDate, endDate = endDate) }
+
+    override suspend fun setStopDay(stopId: String, dayIndex: Int?) {
+        itineraries.value = itineraries.value.map { trip ->
+            trip.copy(places = trip.places.map { if (it.stopId == stopId) it.copy(dayIndex = dayIndex) else it })
+        }
+    }
+
+    override suspend fun setStopNote(stopId: String, note: String?) {
+        itineraries.value = itineraries.value.map { trip ->
+            trip.copy(places = trip.places.map { if (it.stopId == stopId) it.copy(note = note) else it })
+        }
+    }
+
+    override suspend fun applyProposals(itineraryId: String, proposals: List<JsonObject>) {
+        appliedProposals += proposals
+    }
+
     private fun updateTrip(itineraryId: String, change: (Itinerary) -> Itinerary) {
         itineraries.value = itineraries.value.map { if (it.id == itineraryId) change(it) else it }
+    }
+}
+
+/** 7B: the server's account settings, in memory. */
+class FakeAccountSettingsRepository : AccountSettingsRepository {
+    val settings = MutableStateFlow(AccountSettings())
+    var failure: Throwable? = null
+
+    override fun observe(): Flow<AccountSettings> = settings
+    override suspend fun refresh() = Unit
+    override suspend fun setDistanceUnit(unit: String) = update { it.copy(distanceUnit = unit) }
+    override suspend fun setCollaboratorAlerts(enabled: Boolean) = update { it.copy(collaboratorAlerts = enabled) }
+    override suspend fun setTripReminders(enabled: Boolean) = update { it.copy(tripReminders = enabled) }
+
+    private fun update(change: (AccountSettings) -> AccountSettings) {
+        failure?.let { throw it }
+        settings.value = change(settings.value)
     }
 }
 

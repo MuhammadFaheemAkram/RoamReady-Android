@@ -87,4 +87,68 @@ class ApiContractTest {
 
     private fun httpError(status: Int, body: String) =
         HttpException(Response.error<Unit>(status, body.toResponseBody("application/json".toMediaType())))
+
+    // ------------------------------------------------------------------ 7B
+
+    @Test
+    fun `invites - created, preview, accepted`() {
+        val created = json.decodeFromString(co.bitfuse.roamready.core.network.dto.InviteCreatedDto.serializer(), Contract.text("invite_created.json"))
+        assertEquals("EDITOR", created.role)
+        assertTrue(created.url.startsWith("roamready://invite/"))
+        val preview = json.decodeFromString(co.bitfuse.roamready.core.network.dto.InvitePreviewDto.serializer(), Contract.text("invite_preview.json"))
+        assertEquals("Sara Owner", preview.invitedBy)
+        assertEquals("Lisbon", preview.cityName)
+        assertFalse(preview.alreadyMember)
+        val accepted = json.decodeFromString(co.bitfuse.roamready.core.network.dto.InviteAcceptedDto.serializer(), Contract.text("invite_accepted.json"))
+        assertEquals(preview.tripId, accepted.tripId)
+    }
+
+    @Test
+    fun `members, a role change, and the activity`() {
+        val members = json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(co.bitfuse.roamready.core.network.dto.MemberDto.serializer()), Contract.text("members.json"))
+        assertEquals(listOf("OWNER", "EDITOR"), members.map { it.role })
+        val changed = json.decodeFromString(co.bitfuse.roamready.core.network.dto.MemberDto.serializer(), Contract.text("member_role_changed.json"))
+        assertEquals("VIEWER", changed.role)
+        val activity = json.decodeFromString(co.bitfuse.roamready.core.network.dto.ActivityPageDto.serializer(), Contract.text("activity.json"))
+        assertEquals("Ali Friend visited Gulbenkian Museum", activity.items.first().text)
+    }
+
+    @Test
+    fun `a shared trip's pull brings dates, days, notes and members`() {
+        val pull = json.decodeFromString(PullResponseDto.serializer(), Contract.text("sync_pull_shared.json"))
+        val trip = json.decodeFromJsonElement(TripRecordDto.serializer(), pull.changes.first { it.entity == "TRIP" }.record!!)
+        assertEquals("2027-05-12", trip.startDate)
+        assertEquals("EDITOR", trip.role)
+        val stops = pull.changes.filter { it.entity == "STOP" }.map { json.decodeFromJsonElement(StopRecordDto.serializer(), it.record!!) }
+        assertTrue(stops.any { it.dayIndex == 1 })
+        assertTrue(stops.any { it.note == "Book tickets online" })
+        val member = pull.changes.first { it.entity == "MEMBER" }
+        assertEquals("${trip.id}:", member.id.substringBefore(':') + ":")
+        json.decodeFromJsonElement(co.bitfuse.roamready.core.network.dto.MemberRecordDto.serializer(), member.record!!)
+    }
+
+    @Test
+    fun `optimize and split-days propose operations`() {
+        val optimize = json.decodeFromString(co.bitfuse.roamready.core.network.dto.OptimizeResponseDto.serializer(), Contract.text("optimize.json"))
+        assertTrue(optimize.after.walkingM <= optimize.before.walkingM)
+        assertTrue(optimize.operations.all { it.getValue("type").toString().contains("MOVE_STOP") })
+        val split = json.decodeFromString(co.bitfuse.roamready.core.network.dto.SplitDaysResponseDto.serializer(), Contract.text("split_days.json"))
+        assertEquals(split.dayCount, split.days.size)
+        assertTrue(split.operations.isNotEmpty())
+    }
+
+    @Test
+    fun `nearby, settings and the device registration`() {
+        val nearby = json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(co.bitfuse.roamready.core.network.dto.NearbyPlaceDto.serializer()), Contract.text("nearby.json"))
+        assertTrue(nearby.zipWithNext().all { (a, b) -> a.distanceM <= b.distanceM }) // nearest first
+        val settings = json.decodeFromString(co.bitfuse.roamready.core.network.dto.AccountSettingsDto.serializer(), Contract.text("settings_patched.json"))
+        assertEquals("MI", settings.distanceUnit)
+        assertTrue(Contract.text("device.json").contains("\"hasPushToken\": true"))
+    }
+
+    @Test
+    fun `a trip that isn't yours is a 404`() {
+        val error = httpError(404, Contract.text("error_not_found.json")).toApiException(json)
+        assertEquals(404, error.httpStatus)
+    }
 }

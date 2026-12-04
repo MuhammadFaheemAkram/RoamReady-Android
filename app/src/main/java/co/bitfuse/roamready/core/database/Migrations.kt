@@ -153,3 +153,31 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.insert("pending_operations", SQLiteDatabase.CONFLICT_ABORT, row)
     }
 }
+
+/**
+ * v2 -> v3 (7B): shared trips and planning.
+ *
+ *   itineraries       + startDate, endDate (calendar dates in the city)
+ *   itinerary_stops   + dayIndex, note
+ *   NEW trip_members  who is in each trip
+ *
+ * AND THE PULL CURSOR IS RESET. 7A already received these fields and the
+ * MEMBER changes in its pulls, but had nowhere to keep them, and its cursor
+ * moved past them: a delta pull would never send them again. Without a
+ * cursor, the next sync pulls everything from the start and fills the new
+ * columns (the outbox is untouched, so nothing unsent is lost).
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `itineraries` ADD COLUMN `startDate` TEXT")
+        db.execSQL("ALTER TABLE `itineraries` ADD COLUMN `endDate` TEXT")
+        db.execSQL("ALTER TABLE `itinerary_stops` ADD COLUMN `dayIndex` INTEGER")
+        db.execSQL("ALTER TABLE `itinerary_stops` ADD COLUMN `note` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `trip_members` (`tripId` TEXT NOT NULL, `userId` TEXT NOT NULL, " +
+                "`name` TEXT NOT NULL, `role` TEXT NOT NULL, `joinedAt` INTEGER NOT NULL, PRIMARY KEY(`tripId`, `userId`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_trip_members_tripId` ON `trip_members` (`tripId`)")
+        db.execSQL("UPDATE `sync_state` SET `pullCursor` = NULL")
+    }
+}

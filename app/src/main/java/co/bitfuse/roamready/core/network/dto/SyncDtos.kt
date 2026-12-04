@@ -116,3 +116,13 @@ data class StopRecordDto(
     val addedAt: String,
     val updatedAt: String,
 )
+
+/** 7B: one person in a trip. The change's id is "<tripId>:<userId>". */
+@Serializable
+data class MemberRecordDto(
+    val tripId: String,
+    val userId: String,
+    val name: String,
+    val role: String,
+    val joinedAt: String,
+)

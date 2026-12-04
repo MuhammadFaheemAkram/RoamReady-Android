@@ -2,7 +2,7 @@
 
 RoamReady is a production-inspired offline-first Android travel guide. It is a portfolio project for learning modern Android architecture, practicing resilient data flows, and discussing practical offline trade-offs in interviews.
 
-**This branch (`feature/api-binding`, Phase 7A)** connects the app to the real RoamReady API (`~/BitFuse/Python/roamready-api`): accounts, offline city packs, and saved places and trips synced across devices. `main` keeps the original fake-service version. See [Backend integration](docs/BACKEND_INTEGRATION.md) and [Phase 7A](docs/PHASE_7A_SUMMARY.md).
+**This branch (`feature/api-binding`, Phases 7A and 7B)** connects the app to the real RoamReady API (`~/BitFuse/Python/roamready-api`): accounts, offline city packs, saved places and trips synced across devices (7A); shared trips, trip planning, Near me and push (7B). `main` keeps the original fake-service version. See [Backend integration](docs/BACKEND_INTEGRATION.md), [Phase 7A](docs/PHASE_7A_SUMMARY.md) and [Phase 7B](docs/PHASE_7B_SUMMARY.md).
 
 The central rule is simple:
 
@@ -27,6 +27,9 @@ Travel is exactly when connectivity becomes unreliable, expensive, or unavailabl
 - (7A) Download cities as offline packs: one manifest check, only changed cities, each verified with SHA-256.
 - (7A) Sync saved places and trips across devices through an outbox (works offline, sends later) and a pull cursor.
 - (7A) Rename, delete and reorder trips; trips shared with you show your role.
+- (7B) Share a trip with an invite link; join from a link; roles, leaving, and the trip's activity.
+- (7B) Trip dates and days, notes, the walking route, Optimize route and Split into days, Open in Maps.
+- (7B) Near me (offline too), push notifications, and account settings (alerts, reminders, KM/MI).
 
 ## Tech stack
 
@@ -154,11 +157,11 @@ Screenshot capture guidance and placeholders are in [Screenshots](docs/SCREENSHO
 - [Data model](docs/DATA_MODEL.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Backend integration](docs/BACKEND_INTEGRATION.md)
-- [Phase summaries](docs/PHASE_6_SUMMARY.md), [Phase 7A](docs/PHASE_7A_SUMMARY.md)
+- [Phase summaries](docs/PHASE_6_SUMMARY.md), [Phase 7A](docs/PHASE_7A_SUMMARY.md), [Phase 7B](docs/PHASE_7B_SUMMARY.md)
 
 ## Roadmap
 
-The six original phases are complete; Phase 7A (this branch) connects the RoamReady API. Phase 7B adds shared trips, trip planning, "Near me" and push. Details live in [Roadmap](docs/ROADMAP.md).
+The six original phases are complete; Phases 7A and 7B (this branch) connect the RoamReady API. Details live in [Roadmap](docs/ROADMAP.md).
 
 ## Contributing
 

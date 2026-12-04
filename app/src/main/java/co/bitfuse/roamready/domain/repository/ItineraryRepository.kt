@@ -2,6 +2,7 @@ package co.bitfuse.roamready.domain.repository
 
 import co.bitfuse.roamready.domain.model.Itinerary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Trips (7A: synced). Every change is saved on the phone at once and sent to
@@ -19,4 +20,12 @@ interface ItineraryRepository {
 
     /** Move a stop one place up ([offset] -1) or down (+1) in its trip. */
     suspend fun moveStop(stopId: String, offset: Int)
+
+    // 7B
+    suspend fun setDates(itineraryId: String, startDate: String?, endDate: String?)
+    suspend fun setStopDay(stopId: String, dayIndex: Int?)
+    suspend fun setStopNote(stopId: String, note: String?)
+
+    /** Apply the server's proposed operations (optimize / split into days). */
+    suspend fun applyProposals(itineraryId: String, proposals: List<JsonObject>)
 }

@@ -4,7 +4,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.bitfuse.roamready.core.push.NotificationPermissionRequest
+import co.bitfuse.roamready.feature.invite.InviteDialog
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -23,8 +27,31 @@ fun RoamReadyAppShell() {
     val title = when (route) {
         RoamReadyDestination.CityDetail.route -> RoamReadyDestination.CityDetail.title
         RoamReadyDestination.Places.route -> RoamReadyDestination.Places.title
+        RoamReadyDestination.TripDetail.route -> RoamReadyDestination.TripDetail.title
+        RoamReadyDestination.NearMe.route -> RoamReadyDestination.NearMe.title
         else -> currentTopLevel?.title ?: RoamReadyDestination.Explore.title
     }
+
+    // 7B: links that open the app somewhere (an invite, a notification tap).
+    // Acted on here, inside the session gate: a link tapped while signed out waits for the sign-in.
+    val inviteToken by DeepLinks.inviteToken.collectAsStateWithLifecycle()
+    val tripToOpen by DeepLinks.tripId.collectAsStateWithLifecycle()
+    LaunchedEffect(tripToOpen) {
+        val tripId = tripToOpen ?: return@LaunchedEffect
+        navController.navigate(RoamReadyDestination.TripDetail.route(tripId))
+        DeepLinks.consumeTrip()
+    }
+    inviteToken?.let { token ->
+        InviteDialog(
+            token = token,
+            onJoined = { tripId ->
+                DeepLinks.consumeInvite()
+                navController.navigate(RoamReadyDestination.TripDetail.route(tripId))
+            },
+            onDismiss = DeepLinks::consumeInvite,
+        )
+    }
+    NotificationPermissionRequest()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),

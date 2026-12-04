@@ -10,6 +10,9 @@ data class Itinerary(
     val cityId: String,
     val places: List<ItineraryPlace>,
     val role: String = ROLE_OWNER,
+    /** 7B: calendar dates in the city ("2027-05-12"), both or neither. */
+    val startDate: String? = null,
+    val endDate: String? = null,
 ) {
     /** Owners and editors change the trip; viewers only look. */
     val canEdit: Boolean get() = role != ROLE_VIEWER
@@ -33,4 +36,17 @@ data class ItineraryPlace(
     val place: Place,
     val sortKey: String,
     val isVisited: Boolean,
+    /** 7B: which day (1 = the first), null = not scheduled. */
+    val dayIndex: Int? = null,
+    val note: String? = null,
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+)
+
+/** 7B: someone in a trip. */
+data class TripMember(
+    val userId: String,
+    val name: String,
+    /** OWNER, EDITOR or VIEWER. */
+    val role: String,
 )

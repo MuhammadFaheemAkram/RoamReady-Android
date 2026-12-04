@@ -11,6 +11,7 @@ import co.bitfuse.roamready.core.database.dao.PlaceDao
 import co.bitfuse.roamready.core.database.dao.SavedPlaceDao
 import co.bitfuse.roamready.core.database.dao.SyncDao
 import co.bitfuse.roamready.core.database.dao.SyncStateDao
+import co.bitfuse.roamready.core.database.dao.TripMemberDao
 import co.bitfuse.roamready.core.database.entity.CityEntity
 import co.bitfuse.roamready.core.database.entity.CityPackEntity
 import co.bitfuse.roamready.core.database.entity.ItineraryEntity
@@ -20,6 +21,7 @@ import co.bitfuse.roamready.core.database.entity.PlaceEntity
 import co.bitfuse.roamready.core.database.entity.SavedPlaceEntity
 import co.bitfuse.roamready.core.database.entity.SyncLogEntity
 import co.bitfuse.roamready.core.database.entity.SyncStateEntity
+import co.bitfuse.roamready.core.database.entity.TripMemberEntity
 
 /**
  * Version 2 (7A): the API. Two kinds of data live here:
@@ -31,6 +33,8 @@ import co.bitfuse.roamready.core.database.entity.SyncStateEntity
  *                              synced with the server; wiped on sign-out
  *
  * MIGRATION_1_2 (Migrations.kt) keeps everything v1 had.
+ *
+ * Version 3 (7B): trip dates, a stop's day and note, trip_members.
  */
 @Database(
     entities = [
@@ -43,8 +47,9 @@ import co.bitfuse.roamready.core.database.entity.SyncStateEntity
         PendingOperationEntity::class,
         SyncStateEntity::class,
         CityPackEntity::class,
+        TripMemberEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(RoamReadyTypeConverters::class)
@@ -57,4 +62,5 @@ abstract class RoamReadyDatabase : RoomDatabase() {
     abstract fun pendingOperationDao(): PendingOperationDao
     abstract fun syncStateDao(): SyncStateDao
     abstract fun cityPackDao(): CityPackDao
+    abstract fun tripMemberDao(): TripMemberDao
 }

@@ -4,8 +4,11 @@ import android.app.Application
 import androidx.work.Configuration
 import co.bitfuse.roamready.core.common.dispatcher.ApplicationScope
 import co.bitfuse.roamready.core.datastore.RoamReadyPreferencesDataSource
+import co.bitfuse.roamready.core.push.PushChannels
+import co.bitfuse.roamready.core.push.PushRegistrar
 import co.bitfuse.roamready.core.sync.RoamReadyWorkerFactory
 import co.bitfuse.roamready.core.sync.SyncScheduler
+import co.bitfuse.roamready.domain.repository.AccountSettingsRepository
 import co.bitfuse.roamready.domain.repository.AuthRepository
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -27,6 +30,9 @@ import kotlinx.coroutines.launch
  * 2. Whenever someone is signed in (app start, or just signed in): sync now
  *    (push, pull, packs), and every 15 minutes while Auto sync is on.
  *    Sign-out cancels both (LocalUserData).
+ *
+ * 3. (7B) Push: the notification channels exist before the first push, and
+ *    the server learns where to send them (PushRegistrar).
  */
 @HiltAndroidApp
 class RoamReadyApp : Application(), Configuration.Provider {
@@ -35,6 +41,8 @@ class RoamReadyApp : Application(), Configuration.Provider {
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var syncScheduler: SyncScheduler
     @Inject lateinit var preferences: RoamReadyPreferencesDataSource
+    @Inject lateinit var pushRegistrar: PushRegistrar
+    @Inject lateinit var accountSettings: AccountSettingsRepository
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -43,6 +51,7 @@ class RoamReadyApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        PushChannels.create(this) // 7B: before the first push arrives
         applicationScope.launch {
             authRepository.observeSession()
                 .map { session -> session?.account?.id }
@@ -51,6 +60,10 @@ class RoamReadyApp : Application(), Configuration.Provider {
                     if (accountId != null) {
                         syncScheduler.syncNow()
                         if (preferences.settings.first().autoSyncEnabled) syncScheduler.schedulePeriodic()
+                        // 7B: where this phone's pushes go (skipped when nothing changed today),
+                        // and the account's settings (distance unit, push choices).
+                        pushRegistrar.register()
+                        runCatching { accountSettings.refresh() }
                     }
                 }
         }

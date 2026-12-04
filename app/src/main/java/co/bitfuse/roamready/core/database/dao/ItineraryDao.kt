@@ -56,6 +56,16 @@ interface ItineraryDao {
     @Query("UPDATE itinerary_stops SET isVisited = :isVisited, visitedAt = :visitedAt WHERE id = :stopId")
     suspend fun setVisited(stopId: String, isVisited: Boolean, visitedAt: Long?)
 
+    /** 7B: both or neither (null + null = no dates). */
+    @Query("UPDATE itineraries SET startDate = :startDate, endDate = :endDate WHERE id = :itineraryId")
+    suspend fun setDates(itineraryId: String, startDate: String?, endDate: String?)
+
+    @Query("UPDATE itinerary_stops SET dayIndex = :dayIndex WHERE id = :stopId")
+    suspend fun setDay(stopId: String, dayIndex: Int?)
+
+    @Query("UPDATE itinerary_stops SET note = :note WHERE id = :stopId")
+    suspend fun setNote(stopId: String, note: String?)
+
     @Query("DELETE FROM itinerary_stops WHERE id = :stopId")
     suspend fun deleteStop(stopId: String)
 

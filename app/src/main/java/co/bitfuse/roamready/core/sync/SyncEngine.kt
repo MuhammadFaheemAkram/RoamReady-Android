@@ -11,14 +11,16 @@ import co.bitfuse.roamready.core.database.entity.PendingOperationEntity
 import co.bitfuse.roamready.core.database.entity.SavedPlaceEntity
 import co.bitfuse.roamready.core.database.entity.SyncLogEntity
 import co.bitfuse.roamready.core.database.entity.SyncStateEntity
+import co.bitfuse.roamready.core.database.entity.TripMemberEntity
 import co.bitfuse.roamready.core.datastore.RoamReadyPreferencesDataSource
-import co.bitfuse.roamready.core.datastore.SessionLocalDataSource
+import co.bitfuse.roamready.core.datastore.CurrentAccount
 import co.bitfuse.roamready.core.network.ApiException
 import co.bitfuse.roamready.core.network.IsoTime
 import co.bitfuse.roamready.core.network.NetworkException
 import co.bitfuse.roamready.core.network.RoamReadyApi
 import co.bitfuse.roamready.core.network.apiCall
 import co.bitfuse.roamready.core.network.dto.ChangeDto
+import co.bitfuse.roamready.core.network.dto.MemberRecordDto
 import co.bitfuse.roamready.core.network.dto.PushRequestDto
 import co.bitfuse.roamready.core.network.dto.PushResultDto
 import co.bitfuse.roamready.core.network.dto.SavedPlaceRecordDto
@@ -86,7 +88,7 @@ class SyncEngine @Inject constructor(
     private val json: Json,
     private val database: RoamReadyDatabase,
     private val tokenStore: TokenStore,
-    private val sessionLocalDataSource: SessionLocalDataSource,
+    private val sessionLocalDataSource: CurrentAccount,
     private val preferences: RoamReadyPreferencesDataSource,
     private val packSync: PackSync,
     private val clock: Clock,
@@ -277,6 +279,8 @@ class SyncEngine @Inject constructor(
                     itineraryDao.deleteStop(stop.id)
                 }
             }
+            // Members are never edited here (no outbox): the server's list replaces ours.
+            database.tripMemberDao().deleteAll()
             for (saved in database.savedPlaceDao().getAll()) {
                 if (saved.placeId !in serverSaved && saved.placeId !in pending) {
                     database.savedPlaceDao().delete(saved.placeId)
@@ -301,8 +305,9 @@ class SyncEngine @Inject constructor(
                 database.savedPlaceDao().upsert(json.decodeFromJsonElement(SavedPlaceRecordDto.serializer(), record).toEntity())
             }
             ENTITY_TRIP -> if (change.deleted || record == null) {
-                // Deleted, or I'm no longer in it: the trip and its stops go.
+                // Deleted, or I'm no longer in it: the trip, its stops and its members go.
                 database.itineraryDao().deleteStopsOf(change.id)
+                database.tripMemberDao().deleteForTrip(change.id)
                 database.itineraryDao().deleteItinerary(change.id)
             } else {
                 database.itineraryDao().upsertItinerary(json.decodeFromJsonElement(TripRecordDto.serializer(), record).toEntity())
@@ -312,8 +317,15 @@ class SyncEngine @Inject constructor(
             } else {
                 database.itineraryDao().upsertStop(json.decodeFromJsonElement(StopRecordDto.serializer(), record).toEntity())
             }
-            // MEMBER: who else is in a trip. Stored from 7B (members and activity).
-            else -> Unit
+            // 7B: who is in a trip. The id is "<tripId>:<userId>".
+            ENTITY_MEMBER -> if (change.deleted || record == null) {
+                val tripId = change.id.substringBefore(':')
+                val userId = change.id.substringAfter(':')
+                database.tripMemberDao().delete(tripId, userId)
+            } else {
+                database.tripMemberDao().upsert(json.decodeFromJsonElement(MemberRecordDto.serializer(), record).toEntity())
+            }
+            else -> Unit // a kind from a newer server: ignored
         }
     }
 
@@ -336,6 +348,16 @@ class SyncEngine @Inject constructor(
         cityId = cityId,
         createdAt = IsoTime.toEpochMillis(createdAt),
         role = role,
+        startDate = startDate,
+        endDate = endDate,
+    )
+
+    private fun MemberRecordDto.toEntity() = TripMemberEntity(
+        tripId = tripId,
+        userId = userId,
+        name = name,
+        role = role,
+        joinedAt = IsoTime.toEpochMillis(joinedAt),
     )
 
     private fun StopRecordDto.toEntity() = ItineraryStopEntity(
@@ -354,6 +376,8 @@ class SyncEngine @Inject constructor(
         isVisited = visited,
         visitedAt = IsoTime.toEpochMillisOrNull(visitedAt),
         addedAt = IsoTime.toEpochMillis(addedAt),
+        dayIndex = dayIndex,
+        note = note,
     )
 
     // ================================================================== state and log
@@ -392,5 +416,6 @@ class SyncEngine @Inject constructor(
         const val ENTITY_SAVED_PLACE = "SAVED_PLACE"
         const val ENTITY_TRIP = "TRIP"
         const val ENTITY_STOP = "STOP"
+        const val ENTITY_MEMBER = "MEMBER"
     }
 }

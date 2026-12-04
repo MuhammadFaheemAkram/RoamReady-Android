@@ -1,6 +1,7 @@
 package co.bitfuse.roamready.feature.settings
 
 import app.cash.turbine.test
+import co.bitfuse.roamready.core.testing.FakeAccountSettingsRepository
 import co.bitfuse.roamready.core.testing.FakeAuthRepository
 import co.bitfuse.roamready.core.testing.FakeSettingsRepository
 import co.bitfuse.roamready.core.testing.FakeSyncRepository
@@ -92,10 +93,40 @@ class SettingsViewModelTest {
         assertEquals(1, auth.logoutCalls)
     }
 
+    /** 7B: the server's settings show on the screen, and a change goes through the repository. */
+    @Test
+    fun `server settings are shown and changed`() = runTest {
+        val server = FakeAccountSettingsRepository()
+        val viewModel = createViewModel(FakeSettingsRepository(), accountSettings = server)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+
+        viewModel.setDistanceUnit("MI")
+        viewModel.setTripReminders(false)
+        advanceUntilIdle()
+
+        assertEquals("MI", viewModel.uiState.value.distanceUnit)
+        assertFalse(viewModel.uiState.value.tripReminders)
+        assertTrue(viewModel.uiState.value.collaboratorAlerts)
+    }
+
+    @Test
+    fun `offline, a server setting change shows the error`() = runTest {
+        val server = FakeAccountSettingsRepository().apply { failure = IllegalStateException("Can't reach RoamReady.") }
+        val viewModel = createViewModel(FakeSettingsRepository(), accountSettings = server)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+
+        viewModel.setCollaboratorAlerts(false)
+        advanceUntilIdle()
+
+        assertEquals("Can't reach RoamReady.", viewModel.uiState.value.errorMessage)
+        assertTrue(viewModel.uiState.value.collaboratorAlerts) // unchanged: the server didn't confirm
+    }
+
     private fun createViewModel(
         settings: FakeSettingsRepository,
         sync: FakeSyncRepository = FakeSyncRepository(),
         auth: FakeAuthRepository = FakeAuthRepository(),
+        accountSettings: FakeAccountSettingsRepository = FakeAccountSettingsRepository(),
     ) = SettingsViewModel(
         observeSettings = ObserveSettingsUseCase(settings),
         observeSession = ObserveSessionUseCase(auth),
@@ -106,5 +137,6 @@ class SettingsViewModelTest {
         updateCacheExpiration = UpdateCacheExpirationUseCase(settings),
         clearCache = ClearCacheUseCase(sync),
         logout = LogoutUseCase(auth),
+        accountSettings = accountSettings,
     )
 }

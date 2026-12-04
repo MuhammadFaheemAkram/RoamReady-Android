@@ -20,7 +20,9 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("Sign out").assertIsDisplayed()
         composeRule.onNodeWithText("Dark mode").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Auto sync").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("24 hours").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Cache expiration").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("24 hours").assertExists() // in a horizontally scrolling row
+        composeRule.onNodeWithText("Trip reminders").performScrollTo().assertIsDisplayed() // 7B
     }
 
     @Test

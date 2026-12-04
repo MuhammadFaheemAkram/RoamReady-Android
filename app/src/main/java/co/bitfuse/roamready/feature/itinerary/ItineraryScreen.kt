@@ -21,6 +21,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import co.bitfuse.roamready.core.navigation.DeepLinks
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +38,7 @@ import co.bitfuse.roamready.core.designsystem.component.LoadingState
 import co.bitfuse.roamready.core.designsystem.component.OfflineBanner
 
 @Composable
-fun ItineraryRoute(viewModel: ItineraryViewModel = hiltViewModel()) {
+fun ItineraryRoute(onOpenTrip: (String) -> Unit = {}, viewModel: ItineraryViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     ItineraryScreen(
         uiState = uiState,
@@ -54,6 +58,7 @@ fun ItineraryRoute(viewModel: ItineraryViewModel = hiltViewModel()) {
         onConfirmDelete = viewModel::confirmDelete,
         onCancelDelete = viewModel::cancelDelete,
         onDismissError = viewModel::dismissError,
+        onOpenTrip = onOpenTrip,
     )
 }
 
@@ -77,6 +82,7 @@ fun ItineraryScreen(
     onCancelDelete: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTrip: (String) -> Unit = {},
 ) {
     uiState.renaming?.let { rename ->
         RenameDialog(rename.title, onRenameTitleChanged, onConfirmRename, onCancelRename)
@@ -113,6 +119,7 @@ fun ItineraryScreen(
             if (uiState.errorMessage != null) {
                 item { InlineError(uiState.errorMessage, onDismissError) }
             }
+            item { JoinWithLinkCard() }
             if (uiState.itineraries.isEmpty()) {
                 item {
                     EmptyState(
@@ -131,6 +138,7 @@ fun ItineraryScreen(
                         onMoveDown = onMoveDown,
                         onRename = { onStartRename(itinerary.id) },
                         onDelete = { onRequestDelete(itinerary.id) },
+                        onOpen = { onOpenTrip(itinerary.id) },
                     )
                 }
             }
@@ -195,8 +203,9 @@ private fun ItineraryCard(
     onMoveDown: (String) -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onOpen: () -> Unit = {},
 ) {
-    Card {
+    Card(onClick = onOpen) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -216,6 +225,8 @@ private fun ItineraryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             itinerary.roleText?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            // 7B: dates and days, the route, Optimize, people: one tap away.
+            TextButton(onClick = onOpen) { Text("Plan, share and see the route ›") }
             if (itinerary.places.isEmpty()) {
                 Text(if (itinerary.canEdit) "Add a saved place below to start planning." else "No stops yet.")
             }
@@ -285,4 +296,35 @@ private fun RenameDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+/**
+ * 7B: "Have an invite link?" A friend's link opens the app by itself when
+ * tapped; pasting it here is the same path (for links that arrive somewhere
+ * that doesn't open apps, or a laptop's copy-paste).
+ */
+@Composable
+private fun JoinWithLinkCard() {
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Join a friend's trip", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it; error = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("roamready://invite/…") },
+                singleLine = true,
+                isError = error != null,
+                supportingText = error?.let { message -> { Text(message) } },
+            )
+            TextButton(
+                onClick = {
+                    if (DeepLinks.openInvite(text)) text = "" else error = "That isn't a RoamReady invite link."
+                },
+                enabled = text.isNotBlank(),
+            ) { Text("Open the invite") }
+        }
+    }
 }

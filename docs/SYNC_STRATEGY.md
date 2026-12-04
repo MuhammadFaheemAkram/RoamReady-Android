@@ -26,6 +26,16 @@ Saved places and trips belong to the account.
 - **After a rejection** (or `SYNC_RESET_REQUIRED`, or the first sync after sign-in) the pull starts from the beginning and the server's copy replaces ours, except rows with operations still waiting.
 - **A pulled change is not applied over a row with a pending operation**: that row is newer here, and the next pull brings the merged result. Deletions always apply.
 
+## 7B: what else the pull carries
+
+- **MEMBER changes** (`"<tripId>:<userId>"`): who is in each trip. They are never edited on the phone, so a full pull replaces them all.
+- **Trip dates** and **a stop's day and note**: stored from the TRIP and STOP records.
+- **The new operations** `SET_TRIP_DATES`, `SET_STOP_DAY`, `SET_STOP_NOTE` go through the outbox like any edit, offline included.
+- **Optimize / Split into days:** the server PROPOSES operations, and the app applies them like the traveller's own (each gets a new `opId`).
+- **Sharing** (invites, roles, leaving) is NOT in the outbox. It changes what other people may do, so it waits for the server, then a sync brings the result.
+- **The cursor reset:** `MIGRATION_2_3` sets the pull cursor to null. 7A's pulls dropped these fields and moved past them, so one full pull fills the new columns.
+- **A TRIP_ACTIVITY push** received in the foreground triggers a sync at once.
+
 ## When it runs (WorkManager)
 
 | Trigger | Work |

@@ -9,4 +9,6 @@ data class City(
     val travelTips: List<String>,
     val lastUpdated: Long,
     val cacheStatus: CacheStatus,
+    /** 7B: the city's clock ("Europe/Lisbon"): trip days are counted in it. */
+    val timeZone: String = "UTC",
 )

@@ -1,16 +1,35 @@
 package co.bitfuse.roamready.core.network
 
+import co.bitfuse.roamready.core.network.dto.AccountSettingsDto
+import co.bitfuse.roamready.core.network.dto.ActivityPageDto
+import co.bitfuse.roamready.core.network.dto.DeviceRegisterDto
+import co.bitfuse.roamready.core.network.dto.InviteAcceptedDto
+import co.bitfuse.roamready.core.network.dto.InviteCreateDto
+import co.bitfuse.roamready.core.network.dto.InviteCreatedDto
+import co.bitfuse.roamready.core.network.dto.InvitePreviewDto
+import co.bitfuse.roamready.core.network.dto.InviteTokenDto
 import co.bitfuse.roamready.core.network.dto.MeDto
+import co.bitfuse.roamready.core.network.dto.MemberDto
+import co.bitfuse.roamready.core.network.dto.MemberRoleDto
+import co.bitfuse.roamready.core.network.dto.NearbyPlaceDto
+import co.bitfuse.roamready.core.network.dto.OptimizeRequestDto
+import co.bitfuse.roamready.core.network.dto.OptimizeResponseDto
+import co.bitfuse.roamready.core.network.dto.SplitDaysResponseDto
 import co.bitfuse.roamready.core.network.dto.PackManifestDto
 import co.bitfuse.roamready.core.network.dto.PullResponseDto
 import co.bitfuse.roamready.core.network.dto.PushRequestDto
 import co.bitfuse.roamready.core.network.dto.PushResponseDto
+import kotlinx.serialization.json.JsonObject
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
 import retrofit2.http.Url
@@ -70,6 +89,65 @@ interface RoamReadyApi {
         @Query("cursor") cursor: String?,
         @Query("limit") limit: Int = PULL_PAGE_SIZE,
     ): PullResponseDto
+
+    // ------------------------------------------------------------ 7B: shared trips (owner / members)
+
+    @POST("me/trips/{tripId}/invites")
+    suspend fun createInvite(@Path("tripId") tripId: String, @Body body: InviteCreateDto): InviteCreatedDto
+
+    @POST("invites/preview")
+    suspend fun previewInvite(@Body body: InviteTokenDto): InvitePreviewDto
+
+    @POST("invites/accept")
+    suspend fun acceptInvite(@Body body: InviteTokenDto): InviteAcceptedDto
+
+    /** Owner only. OWNER hands the trip over. */
+    @PATCH("me/trips/{tripId}/members/{userId}")
+    suspend fun changeMemberRole(
+        @Path("tripId") tripId: String,
+        @Path("userId") userId: String,
+        @Body body: MemberRoleDto,
+    ): MemberDto
+
+    /** Owner only: remove someone. 204. */
+    @DELETE("me/trips/{tripId}/members/{userId}")
+    suspend fun removeMember(@Path("tripId") tripId: String, @Path("userId") userId: String): Response<Unit>
+
+    /** Editors and viewers: leave a trip. 204. */
+    @POST("me/trips/{tripId}/leave")
+    suspend fun leaveTrip(@Path("tripId") tripId: String): Response<Unit>
+
+    @GET("me/trips/{tripId}/activity")
+    suspend fun getActivity(@Path("tripId") tripId: String, @Query("before") before: Long? = null): ActivityPageDto
+
+    // ------------------------------------------------------------ 7B: planning (owner / editors)
+
+    @POST("me/trips/{tripId}/optimize")
+    suspend fun optimize(@Path("tripId") tripId: String, @Body body: OptimizeRequestDto): OptimizeResponseDto
+
+    /** 409 TRIP_HAS_NO_DATES before the trip has dates. */
+    @POST("me/trips/{tripId}/split-days")
+    suspend fun splitDays(@Path("tripId") tripId: String, @Body body: JsonObject = JsonObject(emptyMap())): SplitDaysResponseDto
+
+    // ------------------------------------------------------------ 7B: near me, settings, device
+
+    @GET("places/nearby")
+    suspend fun nearby(
+        @Query("lat") latitude: Double,
+        @Query("lng") longitude: Double,
+        @Query("radiusM") radiusM: Int,
+        @Query("limit") limit: Int,
+    ): List<NearbyPlaceDto>
+
+    @GET("settings")
+    suspend fun getSettings(): AccountSettingsDto
+
+    @PATCH("settings")
+    suspend fun patchSettings(@Body body: JsonObject): AccountSettingsDto
+
+    /** Where this installation's pushes go (FCM token, or null = none). */
+    @PUT("me/devices/{installationId}")
+    suspend fun registerDevice(@Path("installationId") installationId: String, @Body body: DeviceRegisterDto): Response<Unit>
 
     companion object {
         const val PULL_PAGE_SIZE = 200

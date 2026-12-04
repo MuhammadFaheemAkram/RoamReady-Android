@@ -2,6 +2,8 @@ package co.bitfuse.roamready.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.bitfuse.roamready.domain.model.AccountSettings
+import co.bitfuse.roamready.domain.repository.AccountSettingsRepository
 import co.bitfuse.roamready.domain.usecase.auth.LogoutUseCase
 import co.bitfuse.roamready.domain.usecase.auth.ObserveSessionUseCase
 import co.bitfuse.roamready.domain.usecase.settings.ObserveSettingsUseCase
@@ -34,6 +36,7 @@ class SettingsViewModel @Inject constructor(
     private val updateCacheExpiration: UpdateCacheExpirationUseCase,
     private val clearCache: ClearCacheUseCase,
     private val logout: LogoutUseCase,
+    private val accountSettings: AccountSettingsRepository,
 ) : ViewModel() {
     private val isWorking = MutableStateFlow(false)
     private val showSignOutDialog = MutableStateFlow(false)
@@ -42,8 +45,8 @@ class SettingsViewModel @Inject constructor(
     val effects = effectChannel.receiveAsFlow()
 
     // 7A: the account and the outbox, next to the phone's own settings.
-    private val account = combine(observeSession(), observeSyncState()) { session, sync ->
-        AccountInfo(session?.account?.name.orEmpty(), session?.account?.email.orEmpty(), sync.pendingLocalChangesCount)
+    private val account = combine(observeSession(), observeSyncState(), accountSettings.observe()) { session, sync, server ->
+        AccountInfo(session?.account?.name.orEmpty(), session?.account?.email.orEmpty(), sync.pendingLocalChangesCount, server)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -62,6 +65,9 @@ class SettingsViewModel @Inject constructor(
             accountName = info.name,
             accountEmail = info.email,
             pendingChanges = info.pending,
+            distanceUnit = info.server.distanceUnit,
+            collaboratorAlerts = info.server.collaboratorAlerts,
+            tripReminders = info.server.tripReminders,
             showSignOutDialog = showDialog,
             errorMessage = error,
         )
@@ -79,6 +85,17 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun clearDownloadedCache() = launchMutation("Downloaded cache cleared") { clearCache() }
+
+    // ---- 7B: settings the server acts on (a PATCH of one field; needs a connection)
+
+    fun setDistanceUnit(unit: String) = launchMutation { accountSettings.setDistanceUnit(unit) }
+    fun setCollaboratorAlerts(enabled: Boolean) = launchMutation { accountSettings.setCollaboratorAlerts(enabled) }
+    fun setTripReminders(enabled: Boolean) = launchMutation { accountSettings.setTripReminders(enabled) }
+
+    /** The screen opened: get the server's current values (another phone may have changed them). */
+    fun refreshAccountSettings() {
+        viewModelScope.launch { runCatching { accountSettings.refresh() } }
+    }
 
     fun requestSignOut() {
         showSignOutDialog.value = true
@@ -123,4 +140,4 @@ class SettingsViewModel @Inject constructor(
     }
 }
 
-private data class AccountInfo(val name: String, val email: String, val pending: Int)
+private data class AccountInfo(val name: String, val email: String, val pending: Int, val server: AccountSettings)

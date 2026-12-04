@@ -2,6 +2,15 @@
 
 All notable changes to RoamReady are documented here.
 
+## 1.2.0 — 2026-12-04 (Phase 7B, `feature/api-binding`)
+
+- Share trips: invite links (editor or viewer) through the share sheet; open a link to preview and join; change roles, remove people, leave; see a trip's activity.
+- Plan trips: dates (in the city's time), a day and a note for each stop, "Day 2 of 3", the walking route with distances, Optimize route and Split into days (proposals you apply), Open in Maps.
+- Near me: places within a 5 km walk, also offline from your downloaded cities.
+- Notifications for shared-trip changes and trip reminders (Firebase Cloud Messaging); a tap opens the trip, also when the app was in the background.
+- Settings: shared-trip alerts, trip reminders, kilometres or miles (saved on your account).
+- Room v3; the first sync after the update downloads your trips again to fill in dates, days and members.
+
 ## 1.1.0 — 2026-12-04 (Phase 7A, `feature/api-binding`)
 
 - Connected to the RoamReady API: sign in, sign up, sign out, and a session gate; tokens encrypted with the Android Keystore and refreshed silently.

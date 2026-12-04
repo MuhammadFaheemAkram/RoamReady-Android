@@ -15,6 +15,11 @@ sealed class RoamReadyDestination(
     data object Places : RoamReadyDestination("places/{cityId}", "Places") {
         fun route(cityId: String) = "places/$cityId"
     }
+    // 7B
+    data object TripDetail : RoamReadyDestination("trip/{tripId}", "Trip") {
+        fun route(tripId: String) = "trip/$tripId"
+    }
+    data object NearMe : RoamReadyDestination("near_me", "Near me")
 }
 
 data class TopLevelDestination(

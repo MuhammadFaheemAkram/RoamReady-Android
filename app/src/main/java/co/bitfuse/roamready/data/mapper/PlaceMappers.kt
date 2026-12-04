@@ -96,6 +96,10 @@ fun ItineraryStopEntity.toDomain(): ItineraryPlace = ItineraryPlace(
     ),
     sortKey = sortKey,
     isVisited = isVisited,
+    dayIndex = dayIndex,
+    note = note,
+    latitude = latitude,
+    longitude = longitude,
 )
 
 private fun String.toPlaceCategory(): PlaceCategory =

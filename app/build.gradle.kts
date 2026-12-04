@@ -6,6 +6,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization) // 7A: the API's JSON
 }
 
+// 7B: Firebase Cloud Messaging reads app/google-services.json (Firebase
+// project "RoamReady", Android app co.bitfuse.roamready). It is NOT committed
+// (.gitignore). Without the file the plugin is skipped: the app builds and
+// runs, and push stays off (PushRegistrar checks that Firebase is configured),
+// so CI and other machines build too.
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+}
+
 android {
     namespace = "co.bitfuse.roamready"
     compileSdk {
@@ -18,8 +27,8 @@ android {
         applicationId = "co.bitfuse.roamready"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0" // 7A: the RoamReady API
+        versionCode = 3
+        versionName = "1.2.0" // 7B: shared trips, planning, near me, push
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -86,6 +95,10 @@ dependencies {
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.androidx.work.runtime.ktx)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
+    // 7B: push (trip changes, trip reminders)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.kotlinx.coroutines.play.services) // Task.await()
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)

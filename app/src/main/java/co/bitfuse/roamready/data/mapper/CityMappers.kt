@@ -30,4 +30,5 @@ fun CityEntity.toDomain(cachePolicy: CachePolicy, now: Long): City = City(
     travelTips = travelTips,
     lastUpdated = lastUpdated,
     cacheStatus = cachePolicy.statusFor(lastUpdated = lastUpdated, now = now),
+    timeZone = timeZone,
 )

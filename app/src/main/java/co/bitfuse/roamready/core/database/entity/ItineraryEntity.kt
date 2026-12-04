@@ -14,7 +14,11 @@ import androidx.room.PrimaryKey
  * plain UUID.)
  *
  * role: MY role in it, from the server: OWNER, EDITOR or VIEWER. A trip
- * created here is OWNER. Shared trips arrive with the pull (inviting is 7B).
+ * created here is OWNER. Shared trips arrive with the pull.
+ *
+ * 7B: startDate / endDate are plain CALENDAR dates ("2027-05-12") in the
+ * CITY's time zone, as the server keeps them: "12 to 13 May in Lisbon" is
+ * the same two days for a traveller in Karachi. Both or neither.
  */
 @Entity(
     tableName = "itineraries",
@@ -26,6 +30,8 @@ data class ItineraryEntity(
     val cityId: String,
     val createdAt: Long,
     @ColumnInfo(defaultValue = "OWNER") val role: String = ROLE_OWNER,
+    val startDate: String? = null,
+    val endDate: String? = null,
 ) {
     companion object {
         const val ROLE_OWNER = "OWNER"

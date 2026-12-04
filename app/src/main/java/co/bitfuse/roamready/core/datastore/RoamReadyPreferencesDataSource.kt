@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import co.bitfuse.roamready.domain.model.AccountSettings
 import co.bitfuse.roamready.domain.model.AppSettings
 import co.bitfuse.roamready.domain.model.CachePolicy
 import java.io.IOException
@@ -39,6 +41,23 @@ class RoamReadyPreferencesDataSource @Inject constructor(
             lastSuccessfulSync = preferences[Keys.LAST_SUCCESSFUL_SYNC],
             lastFailedSync = preferences[Keys.LAST_FAILED_SYNC],
         )
+    }
+
+    /** 7B: the server's account settings, cached (AccountSettingsRepositoryImpl). */
+    val accountSettings: Flow<AccountSettings> = safePreferences.map { preferences ->
+        AccountSettings(
+            distanceUnit = preferences[Keys.DISTANCE_UNIT] ?: "KM",
+            collaboratorAlerts = preferences[Keys.COLLABORATOR_ALERTS] ?: true,
+            tripReminders = preferences[Keys.TRIP_REMINDERS] ?: true,
+        )
+    }
+
+    suspend fun setAccountSettings(settings: AccountSettings) {
+        dataStore.edit { preferences ->
+            preferences[Keys.DISTANCE_UNIT] = settings.distanceUnit
+            preferences[Keys.COLLABORATOR_ALERTS] = settings.collaboratorAlerts
+            preferences[Keys.TRIP_REMINDERS] = settings.tripReminders
+        }
     }
 
     suspend fun setDarkMode(enabled: Boolean) = update(Keys.DARK_MODE, enabled)
@@ -82,5 +101,8 @@ class RoamReadyPreferencesDataSource @Inject constructor(
         val LAST_SUCCESSFUL_SYNC = longPreferencesKey("last_successful_sync")
         val LAST_FAILED_SYNC = longPreferencesKey("last_failed_sync")
         val FIRST_LAUNCH = booleanPreferencesKey("first_launch")
+        val DISTANCE_UNIT = stringPreferencesKey("distance_unit")
+        val COLLABORATOR_ALERTS = booleanPreferencesKey("collaborator_alerts")
+        val TRIP_REMINDERS = booleanPreferencesKey("trip_reminders")
     }
 }
