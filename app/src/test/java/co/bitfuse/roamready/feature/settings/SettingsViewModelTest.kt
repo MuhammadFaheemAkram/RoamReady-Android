@@ -1,16 +1,19 @@
 package co.bitfuse.roamready.feature.settings
 
 import app.cash.turbine.test
+import co.bitfuse.roamready.core.testing.FakeAuthRepository
 import co.bitfuse.roamready.core.testing.FakeSettingsRepository
 import co.bitfuse.roamready.core.testing.FakeSyncRepository
 import co.bitfuse.roamready.core.testing.MainDispatcherRule
+import co.bitfuse.roamready.domain.usecase.auth.LogoutUseCase
+import co.bitfuse.roamready.domain.usecase.auth.ObserveSessionUseCase
 import co.bitfuse.roamready.domain.usecase.settings.ObserveSettingsUseCase
-import co.bitfuse.roamready.domain.usecase.settings.ResetDemoDataUseCase
 import co.bitfuse.roamready.domain.usecase.settings.UpdateAutoSyncUseCase
 import co.bitfuse.roamready.domain.usecase.settings.UpdateCacheExpirationUseCase
 import co.bitfuse.roamready.domain.usecase.settings.UpdateDynamicColorUseCase
 import co.bitfuse.roamready.domain.usecase.settings.UpdateThemeUseCase
 import co.bitfuse.roamready.domain.usecase.sync.ClearCacheUseCase
+import co.bitfuse.roamready.domain.usecase.sync.ObserveSyncStateUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -46,7 +49,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `clear cache and reset emit confirmation effects`() = runTest {
+    fun `clear cache emits a confirmation effect`() = runTest {
         val settings = FakeSettingsRepository()
         val sync = FakeSyncRepository()
         val viewModel = createViewModel(settings, sync)
@@ -54,26 +57,54 @@ class SettingsViewModelTest {
         viewModel.effects.test {
             viewModel.clearDownloadedCache()
             assertEquals(SettingsEffect.ShowSnackbar("Downloaded cache cleared"), awaitItem())
-            viewModel.requestReset()
-            viewModel.confirmReset()
-            assertEquals(SettingsEffect.ShowSnackbar("Demo data restored"), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
 
         assertEquals(1, sync.clearCalls)
-        assertEquals(1, settings.resetCalls)
+    }
+
+    @Test
+    fun `the account card shows who is signed in and the unsent changes`() = runTest {
+        val sync = FakeSyncRepository().apply { state.value = state.value.copy(pendingLocalChangesCount = 3) }
+        val viewModel = createViewModel(FakeSettingsRepository(), sync)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        assertEquals("Demo Traveller", viewModel.uiState.value.accountName)
+        assertEquals("demo@roamready.app", viewModel.uiState.value.accountEmail)
+        assertEquals(3, viewModel.uiState.value.pendingChanges)
+    }
+
+    @Test
+    fun `sign out asks first, then signs out`() = runTest {
+        val auth = FakeAuthRepository()
+        val viewModel = createViewModel(FakeSettingsRepository(), auth = auth)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+
+        viewModel.requestSignOut()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.showSignOutDialog)
+        assertEquals(0, auth.logoutCalls)
+
+        viewModel.confirmSignOut()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.showSignOutDialog)
+        assertEquals(1, auth.logoutCalls)
     }
 
     private fun createViewModel(
         settings: FakeSettingsRepository,
         sync: FakeSyncRepository = FakeSyncRepository(),
+        auth: FakeAuthRepository = FakeAuthRepository(),
     ) = SettingsViewModel(
         observeSettings = ObserveSettingsUseCase(settings),
+        observeSession = ObserveSessionUseCase(auth),
+        observeSyncState = ObserveSyncStateUseCase(sync),
         updateTheme = UpdateThemeUseCase(settings),
         updateDynamicColor = UpdateDynamicColorUseCase(settings),
         updateAutoSync = UpdateAutoSyncUseCase(settings),
         updateCacheExpiration = UpdateCacheExpirationUseCase(settings),
         clearCache = ClearCacheUseCase(sync),
-        resetDemoData = ResetDemoDataUseCase(settings),
+        logout = LogoutUseCase(auth),
     )
 }

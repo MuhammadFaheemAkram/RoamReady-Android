@@ -10,7 +10,7 @@ class CreateItineraryUseCase @Inject constructor(
     suspend operator fun invoke(title: String, cityId: String) {
         require(title.isNotBlank()) { "Trip title cannot be empty" }
         repository.createItinerary(
-            id = "trip-${UUID.randomUUID()}",
+            id = UUID.randomUUID().toString(), // 7A: a plain UUID, the same id on the server
             title = title.trim(),
             cityId = cityId,
         )

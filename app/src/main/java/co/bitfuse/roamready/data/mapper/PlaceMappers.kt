@@ -1,13 +1,14 @@
 package co.bitfuse.roamready.data.mapper
 
-import co.bitfuse.roamready.core.database.entity.ItineraryPlaceEntity
+import co.bitfuse.roamready.core.database.entity.ItineraryStopEntity
 import co.bitfuse.roamready.core.database.entity.PlaceEntity
 import co.bitfuse.roamready.core.database.entity.SavedPlaceEntity
-import co.bitfuse.roamready.data.place.remote.PlaceDto
+import co.bitfuse.roamready.core.network.dto.PlaceDto
 import co.bitfuse.roamready.domain.model.ItineraryPlace
 import co.bitfuse.roamready.domain.model.Place
 import co.bitfuse.roamready.domain.model.PlaceCategory
 
+/** A place from a pack (7A); cachedAt = when it was installed. */
 fun PlaceDto.toEntity(cachedAt: Long): PlaceEntity = PlaceEntity(
     id = id,
     cityId = cityId,
@@ -17,6 +18,9 @@ fun PlaceDto.toEntity(cachedAt: Long): PlaceEntity = PlaceEntity(
     imageUrl = imageUrl,
     rating = rating,
     lastUpdated = cachedAt,
+    latitude = latitude,
+    longitude = longitude,
+    attribution = attribution,
 )
 
 fun PlaceEntity.toDomain(isSaved: Boolean): Place = Place(
@@ -39,6 +43,8 @@ fun PlaceEntity.toSavedEntity(savedAt: Long): SavedPlaceEntity = SavedPlaceEntit
     imageUrl = imageUrl,
     rating = rating,
     savedAt = savedAt,
+    latitude = latitude,
+    longitude = longitude,
 )
 
 fun SavedPlaceEntity.toDomain(): Place = Place(
@@ -52,11 +58,14 @@ fun SavedPlaceEntity.toDomain(): Place = Place(
     isSaved = true,
 )
 
-fun SavedPlaceEntity.toItineraryEntity(
+/** A new stop for [savedPlace] (7A): its own id and sort key, a snapshot of the place. */
+fun SavedPlaceEntity.toStopEntity(
+    stopId: String,
     itineraryId: String,
-    position: Int,
+    sortKey: String,
     addedAt: Long,
-): ItineraryPlaceEntity = ItineraryPlaceEntity(
+): ItineraryStopEntity = ItineraryStopEntity(
+    id = stopId,
     itineraryId = itineraryId,
     placeId = placeId,
     cityId = cityId,
@@ -65,12 +74,16 @@ fun SavedPlaceEntity.toItineraryEntity(
     category = category,
     imageUrl = imageUrl,
     rating = rating,
-    position = position,
+    latitude = latitude,
+    longitude = longitude,
+    sortKey = sortKey,
     isVisited = false,
+    visitedAt = null,
     addedAt = addedAt,
 )
 
-fun ItineraryPlaceEntity.toDomain(): ItineraryPlace = ItineraryPlace(
+fun ItineraryStopEntity.toDomain(): ItineraryPlace = ItineraryPlace(
+    stopId = id,
     place = Place(
         id = placeId,
         cityId = cityId,
@@ -81,7 +94,7 @@ fun ItineraryPlaceEntity.toDomain(): ItineraryPlace = ItineraryPlace(
         rating = rating,
         isSaved = true,
     ),
-    position = position,
+    sortKey = sortKey,
     isVisited = isVisited,
 )
 

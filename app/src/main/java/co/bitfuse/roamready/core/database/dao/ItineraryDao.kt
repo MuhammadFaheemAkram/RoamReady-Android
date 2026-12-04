@@ -4,9 +4,14 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import co.bitfuse.roamready.core.database.entity.ItineraryEntity
-import co.bitfuse.roamready.core.database.entity.ItineraryPlaceEntity
+import co.bitfuse.roamready.core.database.entity.ItineraryStopEntity
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Trips and their stops (7A). Stops are always read ORDER BY sortKey, id:
+ * the same order on every phone and on the server (SQLite's default BINARY
+ * collation compares bytes, like the server's COLLATE "C").
+ */
 @Dao
 interface ItineraryDao {
     @Query("SELECT * FROM itineraries ORDER BY createdAt DESC")
@@ -15,35 +20,53 @@ interface ItineraryDao {
     @Query("SELECT * FROM itineraries WHERE id = :itineraryId")
     fun observeItinerary(itineraryId: String): Flow<ItineraryEntity?>
 
-    @Query("SELECT * FROM itinerary_places ORDER BY itineraryId, position")
-    fun observeAllItineraryPlaces(): Flow<List<ItineraryPlaceEntity>>
+    @Query("SELECT * FROM itineraries WHERE id = :itineraryId")
+    suspend fun getItinerary(itineraryId: String): ItineraryEntity?
 
-    @Query("SELECT * FROM itinerary_places WHERE itineraryId = :itineraryId ORDER BY position")
-    fun observeItineraryPlaces(itineraryId: String): Flow<List<ItineraryPlaceEntity>>
+    @Query("SELECT * FROM itineraries")
+    suspend fun getAllItineraries(): List<ItineraryEntity>
 
-    @Query("SELECT MAX(position) FROM itinerary_places WHERE itineraryId = :itineraryId")
-    suspend fun maxPosition(itineraryId: String): Int?
+    @Query("SELECT * FROM itinerary_stops")
+    suspend fun getAllStops(): List<ItineraryStopEntity>
+
+    @Query("SELECT * FROM itinerary_stops ORDER BY itineraryId, sortKey, id")
+    fun observeAllStops(): Flow<List<ItineraryStopEntity>>
+
+    @Query("SELECT * FROM itinerary_stops WHERE itineraryId = :itineraryId ORDER BY sortKey, id")
+    fun observeStops(itineraryId: String): Flow<List<ItineraryStopEntity>>
+
+    @Query("SELECT * FROM itinerary_stops WHERE itineraryId = :itineraryId ORDER BY sortKey, id")
+    suspend fun getStops(itineraryId: String): List<ItineraryStopEntity>
+
+    @Query("SELECT * FROM itinerary_stops WHERE id = :stopId")
+    suspend fun getStop(stopId: String): ItineraryStopEntity?
 
     @Upsert
     suspend fun upsertItinerary(itinerary: ItineraryEntity)
 
     @Upsert
-    suspend fun upsertItineraryPlace(place: ItineraryPlaceEntity)
+    suspend fun upsertStop(stop: ItineraryStopEntity)
 
-    @Query("DELETE FROM itinerary_places WHERE itineraryId = :itineraryId AND placeId = :placeId")
-    suspend fun removePlace(itineraryId: String, placeId: String)
+    @Query("UPDATE itineraries SET title = :title WHERE id = :itineraryId")
+    suspend fun rename(itineraryId: String, title: String)
 
-    @Query("UPDATE itinerary_places SET isVisited = :isVisited WHERE itineraryId = :itineraryId AND placeId = :placeId")
-    suspend fun setVisited(itineraryId: String, placeId: String, isVisited: Boolean)
+    @Query("UPDATE itinerary_stops SET sortKey = :sortKey WHERE id = :stopId")
+    suspend fun setSortKey(stopId: String, sortKey: String)
+
+    @Query("UPDATE itinerary_stops SET isVisited = :isVisited, visitedAt = :visitedAt WHERE id = :stopId")
+    suspend fun setVisited(stopId: String, isVisited: Boolean, visitedAt: Long?)
+
+    @Query("DELETE FROM itinerary_stops WHERE id = :stopId")
+    suspend fun deleteStop(stopId: String)
 
     @Query("DELETE FROM itineraries WHERE id = :itineraryId")
     suspend fun deleteItinerary(itineraryId: String)
 
-    @Query("DELETE FROM itinerary_places WHERE itineraryId = :itineraryId")
-    suspend fun deleteItineraryPlaces(itineraryId: String)
+    @Query("DELETE FROM itinerary_stops WHERE itineraryId = :itineraryId")
+    suspend fun deleteStopsOf(itineraryId: String)
 
-    @Query("DELETE FROM itinerary_places")
-    suspend fun deleteAllItineraryPlaces()
+    @Query("DELETE FROM itinerary_stops")
+    suspend fun deleteAllStops()
 
     @Query("DELETE FROM itineraries")
     suspend fun deleteAllItineraries()

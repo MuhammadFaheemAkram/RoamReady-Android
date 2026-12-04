@@ -32,6 +32,10 @@ interface PlaceDao {
     @Query("DELETE FROM places WHERE cityId = :cityId")
     suspend fun deleteForCity(cityId: String)
 
+    /** 7A: the server confirmed the catalog is current (a manifest check). */
+    @Query("UPDATE places SET lastUpdated = :confirmedAt")
+    suspend fun markAllConfirmed(confirmedAt: Long)
+
     @Query("DELETE FROM places")
     suspend fun deleteAll()
 }

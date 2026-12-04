@@ -1,16 +1,13 @@
 package co.bitfuse.roamready.data.repository
 
-import androidx.room.withTransaction
 import co.bitfuse.roamready.core.common.dispatcher.IoDispatcher
 import co.bitfuse.roamready.core.common.time.Clock
-import co.bitfuse.roamready.core.database.RoamReadyDatabase
 import co.bitfuse.roamready.core.database.dao.CityDao
 import co.bitfuse.roamready.core.datastore.RoamReadyPreferencesDataSource
 import co.bitfuse.roamready.core.network.NetworkMonitor
 import co.bitfuse.roamready.core.network.OfflineException
-import co.bitfuse.roamready.core.network.TravelApiService
+import co.bitfuse.roamready.core.sync.PackSync
 import co.bitfuse.roamready.data.mapper.toDomain
-import co.bitfuse.roamready.data.mapper.toEntity
 import co.bitfuse.roamready.domain.model.CachePolicy
 import co.bitfuse.roamready.domain.model.City
 import co.bitfuse.roamready.domain.repository.CityRepository
@@ -22,10 +19,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
+/**
+ * The cities (7A). Reads come from Room, as in v1. A refresh no longer asks
+ * a fake service: it checks the pack manifest and downloads only the packs
+ * that changed (PackSync), the same path as "Sync all".
+ */
 class CityRepositoryImpl @Inject constructor(
-    private val database: RoamReadyDatabase,
     private val cityDao: CityDao,
-    private val api: TravelApiService,
+    private val packSync: PackSync,
     private val networkMonitor: NetworkMonitor,
     private val preferences: RoamReadyPreferencesDataSource,
     private val clock: Clock,
@@ -50,18 +51,9 @@ class CityRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun refreshCities(): Result<Unit> = refresh {
-        val cachedAt = clock.currentTimeMillis()
-        val entities = api.getCities().map { it.toEntity(cachedAt) }
-        database.withTransaction {
-            cityDao.deleteAll()
-            cityDao.upsertCities(entities)
-        }
-    }
+    override suspend fun refreshCities(): Result<Unit> = refresh { packSync.sync() }
 
-    override suspend fun refreshCity(cityId: String): Result<Unit> = refresh {
-        cityDao.upsertCity(api.getCityDetails(cityId).toEntity(clock.currentTimeMillis()))
-    }
+    override suspend fun refreshCity(cityId: String): Result<Unit> = refresh { packSync.sync(onlyCityId = cityId) }
 
     private suspend fun refresh(block: suspend () -> Unit): Result<Unit> = withContext(ioDispatcher) {
         try {

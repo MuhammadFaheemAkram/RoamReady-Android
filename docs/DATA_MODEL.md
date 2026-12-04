@@ -1,28 +1,37 @@
 # Data model
 
-## Remote DTOs
+Room version 2 (Phase 7A). `MIGRATION_1_2` keeps everything v1 stored.
 
-`CityDto` and `PlaceDto` model the fake service response. Category values arrive as strings to demonstrate boundary validation and mapping.
+## Remote DTOs (`core/network/dto`)
 
-## Cached entities
+`CityDto`, `PlaceDto`, `PackManifestDto`, `CityPackDto`, the sync shapes
+(`PushRequestDto`, `PullResponseDto`, `ChangeDto`, `TripRecordDto`,
+`StopRecordDto`, `SavedPlaceRecordDto`) and the auth shapes. Contract tests
+parse the API's recorded answers with them.
 
-- `CityEntity`: city overview, image, tips, and cache timestamp.
-- `PlaceEntity`: city ownership, category, rating, and cache timestamp.
+## The catalog (everyone's; replaced by packs; kept on sign-out)
 
-These rows are replaceable and can be cleared or synchronized from remote data.
+- `CityEntity`: overview, tips, coordinates, time zone, version, and `lastUpdated` (when the server last confirmed it).
+- `PlaceEntity`: city, category, rating, coordinates, attribution.
+- `CityPackEntity`: which pack (SHA-256, version) of each city is installed.
 
-## Local user entities
+## My data (the account's; synced; wiped on sign-out)
 
-- `SavedPlaceEntity`: denormalized place snapshot and saved timestamp.
-- `ItineraryEntity`: local trip title, city, and creation time.
-- `ItineraryPlaceEntity`: denormalized place snapshot, order, visit state, and added time.
+- `SavedPlaceEntity`: a snapshot of the place and when it was saved.
+- `ItineraryEntity`: a trip; its id is a UUID made on the phone (the same on the server); `role` is OWNER, EDITOR or VIEWER.
+- `ItineraryStopEntity`: a stop with its own UUID, a snapshot of the place, a `sortKey` (fractional index, byte order), visited + `visitedAt`.
+- `PendingOperationEntity`: the outbox, one operation per row, as the JSON the API expects, in order (`seq`).
+- `SyncStateEntity`: the pull cursor, the manifest's ETag, last sync, last error.
 
-Snapshots deliberately survive ordinary city/place cache deletion.
+Snapshots deliberately survive catalog changes.
 
-## Operational entity
+## Operational
 
-`SyncLogEntity` records operation, timestamp, result, and message. Last successful and failed sync timestamps live in DataStore because they are small application preferences, while the log is a queryable list.
+`SyncLogEntity` records each sync: what was sent, what came back, which packs
+were downloaded. The last successful and failed sync times live in DataStore.
 
 ## Domain models
 
-Domain `City`, `Place`, `Itinerary`, `SyncState`, `AppSettings`, `CachePolicy`, and enums are independent from Room and Compose. Mapper functions handle transformations at data boundaries.
+`City`, `Place`, `Itinerary` (+ `role`, `canEdit`, `isOwner`), `ItineraryPlace`
+(+ `stopId`, `sortKey`), `SyncState` (+ pending count, last error),
+`AppSettings`, `Account`. Independent of Room, Retrofit and Compose.

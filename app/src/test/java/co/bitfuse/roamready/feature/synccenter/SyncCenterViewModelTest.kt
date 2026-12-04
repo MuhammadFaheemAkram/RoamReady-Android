@@ -69,7 +69,7 @@ class SyncCenterViewModelTest {
             viewModel.requestClearCache()
             viewModel.confirmClearCache()
             assertEquals(
-                SyncCenterEffect.ShowSnackbar("Cache cleared; saved places retained"),
+                SyncCenterEffect.ShowSnackbar("City packs cleared; saved places and trips kept"),
                 awaitItem(),
             )
             cancelAndIgnoreRemainingEvents()

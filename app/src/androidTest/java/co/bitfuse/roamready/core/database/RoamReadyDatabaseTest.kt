@@ -6,7 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import co.bitfuse.roamready.core.database.entity.CityEntity
 import co.bitfuse.roamready.core.database.entity.ItineraryEntity
-import co.bitfuse.roamready.core.database.entity.ItineraryPlaceEntity
+import co.bitfuse.roamready.core.database.entity.ItineraryStopEntity
 import co.bitfuse.roamready.core.database.entity.PlaceEntity
 import co.bitfuse.roamready.core.database.entity.SavedPlaceEntity
 import kotlinx.coroutines.flow.first
@@ -83,20 +83,33 @@ class RoamReadyDatabaseTest {
     @Test
     fun itineraryDao_supportsOfflineCrud() = runTest {
         val itinerary = ItineraryEntity("trip-1", "Kyoto weekend", "kyoto", 1_000L)
-        val itineraryPlace = itineraryPlace()
+        val stop = stop()
         database.itineraryDao().upsertItinerary(itinerary)
-        database.itineraryDao().upsertItineraryPlace(itineraryPlace)
+        database.itineraryDao().upsertStop(stop)
 
         assertEquals(itinerary, database.itineraryDao().observeItinerary(itinerary.id).first())
-        assertEquals(listOf(itineraryPlace), database.itineraryDao().observeItineraryPlaces(itinerary.id).first())
+        assertEquals(listOf(stop), database.itineraryDao().observeStops(itinerary.id).first())
 
-        database.itineraryDao().setVisited(itinerary.id, itineraryPlace.placeId, true)
-        assertTrue(database.itineraryDao().observeItineraryPlaces(itinerary.id).first().single().isVisited)
+        database.itineraryDao().setVisited(stop.id, true, 3_000L)
+        val visited = database.itineraryDao().observeStops(itinerary.id).first().single()
+        assertTrue(visited.isVisited)
+        assertEquals(3_000L, visited.visitedAt)
 
-        database.itineraryDao().removePlace(itinerary.id, itineraryPlace.placeId)
-        assertTrue(database.itineraryDao().observeItineraryPlaces(itinerary.id).first().isEmpty())
+        database.itineraryDao().deleteStop(stop.id)
+        assertTrue(database.itineraryDao().observeStops(itinerary.id).first().isEmpty())
         database.itineraryDao().deleteItinerary(itinerary.id)
         assertNull(database.itineraryDao().observeItinerary(itinerary.id).first())
+    }
+
+    /** 7A: stops come back in sort-key BYTE order ("B" < "a"), the same order as the server. */
+    @Test
+    fun stopsAreOrderedBySortKeyInByteOrder() = runTest {
+        database.itineraryDao().upsertItinerary(ItineraryEntity("trip-1", "Kyoto weekend", "kyoto", 1_000L))
+        for ((id, key) in listOf("s-a" to "a", "s-B" to "B", "s-V" to "V", "s-VV" to "VV")) {
+            database.itineraryDao().upsertStop(stop().copy(id = id, sortKey = key, placeId = id))
+        }
+        val keys = database.itineraryDao().getStops("trip-1").map { it.sortKey }
+        assertEquals(listOf("B", "V", "VV", "a"), keys)
     }
 
     private fun city() = CityEntity(
@@ -131,7 +144,8 @@ class RoamReadyDatabaseTest {
         savedAt = 2_000L,
     )
 
-    private fun itineraryPlace() = ItineraryPlaceEntity(
+    private fun stop() = ItineraryStopEntity(
+        id = "stop-1",
         itineraryId = "trip-1",
         placeId = "fushimi-inari",
         cityId = "kyoto",
@@ -140,8 +154,11 @@ class RoamReadyDatabaseTest {
         category = "LANDMARK",
         imageUrl = "image",
         rating = 4.8,
-        position = 0,
+        latitude = 34.9671,
+        longitude = 135.7727,
+        sortKey = "V",
         isVisited = false,
+        visitedAt = null,
         addedAt = 2_000L,
     )
 }

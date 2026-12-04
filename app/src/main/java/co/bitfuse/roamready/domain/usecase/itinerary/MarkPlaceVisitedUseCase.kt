@@ -6,6 +6,6 @@ import javax.inject.Inject
 class MarkPlaceVisitedUseCase @Inject constructor(
     private val repository: ItineraryRepository,
 ) {
-    suspend operator fun invoke(itineraryId: String, placeId: String, isVisited: Boolean) =
-        repository.markVisited(itineraryId, placeId, isVisited)
+    /** 7A: names the STOP (its own id), as the server's SET_STOP_VISITED does. */
+    suspend operator fun invoke(stopId: String, isVisited: Boolean) = repository.markVisited(stopId, isVisited)
 }

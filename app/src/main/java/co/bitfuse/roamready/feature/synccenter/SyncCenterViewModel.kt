@@ -48,6 +48,7 @@ class SyncCenterViewModel @Inject constructor(
             cachedPlacesCount = sync.cachedPlacesCount,
             savedPlacesCount = sync.savedPlacesCount,
             pendingLocalChangesCount = sync.pendingLocalChangesCount,
+            lastSyncError = sync.lastError,
             logs = logs.map { log ->
                 SyncLogUiModel(
                     id = log.id,
@@ -94,7 +95,7 @@ class SyncCenterViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 clearCache()
-                effectChannel.send(SyncCenterEffect.ShowSnackbar("Cache cleared; saved places retained"))
+                effectChannel.send(SyncCenterEffect.ShowSnackbar("City packs cleared; saved places and trips kept"))
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {

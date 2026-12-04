@@ -69,8 +69,8 @@ fun SyncCenterScreen(
 ) {
     if (uiState.showClearCacheDialog) {
         ConfirmationDialog(
-            title = "Clear downloaded cache?",
-            message = "Cached cities and places will be removed. Saved places and itinerary data will stay on this device.",
+            title = "Clear downloaded cities?",
+            message = "The city packs will be removed and downloaded again at the next sync. Your saved places and trips stay (they're also on the server).",
             confirmLabel = "Clear cache",
             onConfirm = onConfirmClearCache,
             onDismiss = onCancelClearCache,
@@ -133,7 +133,7 @@ fun SyncCenterScreen(
                     item {
                         EmptyState(
                             title = "No sync activity yet",
-                            message = "Manual sync and cache operations will appear here.",
+                            message = "Each sync appears here: what was sent, what came back, which city packs were downloaded.",
                         )
                     }
                 } else {
@@ -160,6 +160,18 @@ private fun ConnectionCard(state: SyncCenterUiState) {
                     )
                     Text("Last successful sync: ${state.lastSuccessfulSyncText}")
                     if (state.lastFailedSyncText != null) Text("Last failed sync: ${state.lastFailedSyncText}")
+                    if (state.pendingLocalChangesCount > 0) {
+                        Text("${state.pendingLocalChangesCount} change(s) waiting to be sent")
+                    }
+                    // 7A: what the server refused last time (a stop already in the trip,
+                    // a trip someone deleted): the server's copy was restored here.
+                    if (state.lastSyncError != null) {
+                        Text(
+                            "Not saved on the server: ${state.lastSyncError}",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 CacheStatusChip(state.cacheStatus)
             }

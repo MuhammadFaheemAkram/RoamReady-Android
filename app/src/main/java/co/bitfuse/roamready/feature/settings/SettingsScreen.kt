@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,9 +53,9 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
         onAutoSyncChanged = viewModel::setAutoSync,
         onCacheExpirationChanged = viewModel::setCacheExpiration,
         onClearCache = viewModel::clearDownloadedCache,
-        onRequestReset = viewModel::requestReset,
-        onConfirmReset = viewModel::confirmReset,
-        onCancelReset = viewModel::cancelReset,
+        onRequestSignOut = viewModel::requestSignOut,
+        onConfirmSignOut = viewModel::confirmSignOut,
+        onCancelSignOut = viewModel::cancelSignOut,
         onDismissError = viewModel::dismissError,
     )
 }
@@ -70,19 +69,27 @@ fun SettingsScreen(
     onAutoSyncChanged: (Boolean) -> Unit,
     onCacheExpirationChanged: (Long) -> Unit,
     onClearCache: () -> Unit,
-    onRequestReset: () -> Unit,
-    onConfirmReset: () -> Unit,
-    onCancelReset: () -> Unit,
+    onRequestSignOut: () -> Unit,
+    onConfirmSignOut: () -> Unit,
+    onCancelSignOut: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (uiState.showResetDialog) {
+    if (uiState.showSignOutDialog) {
+        // 7A: unsent changes are lost on sign-out; say so, with the number.
+        val pending = uiState.pendingChanges
         ConfirmationDialog(
-            title = "Reset RoamReady demo?",
-            message = "Saved places, itineraries, sync history, and cached content will be replaced with the original demo data. Theme and cache preferences will stay.",
-            confirmLabel = "Reset demo",
-            onConfirm = onConfirmReset,
-            onDismiss = onCancelReset,
+            title = "Sign out?",
+            message = if (pending > 0) {
+                "$pending change${if (pending == 1) "" else "s"} haven't reached the server yet and will be lost. " +
+                    "Go online and sync first to keep ${if (pending == 1) "it" else "them"}."
+            } else {
+                "Your saved places and trips are on the server; they come back when you sign in again. " +
+                    "Downloaded cities stay on this phone."
+            },
+            confirmLabel = "Sign out",
+            onConfirm = onConfirmSignOut,
+            onDismiss = onCancelSignOut,
         )
     }
     Scaffold(
@@ -99,6 +106,25 @@ fun SettingsScreen(
                 item { InlineError(uiState.errorMessage, onDismissError) }
             }
             item {
+                SettingsSection("Account") {
+                    Text(uiState.accountName, style = MaterialTheme.typography.titleMedium)
+                    Text(uiState.accountEmail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (uiState.pendingChanges == 0) {
+                            "Everything is synced."
+                        } else {
+                            "${uiState.pendingChanges} change${if (uiState.pendingChanges == 1) "" else "s"} waiting to sync."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(
+                        onClick = onRequestSignOut,
+                        enabled = !uiState.isWorking,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Sign out") }
+                }
+            }
+            item {
                 SettingsSection("Appearance") {
                     ToggleRow("Dark mode", "Use the dark RoamReady color scheme", uiState.darkModeEnabled, onDarkModeChanged)
                     ToggleRow("Dynamic color", "Use device colors on Android 12+", uiState.dynamicColorEnabled, onDynamicColorChanged)
@@ -106,7 +132,7 @@ fun SettingsScreen(
             }
             item {
                 SettingsSection("Offline and sync") {
-                    ToggleRow("Auto sync", "Refresh stale cache when the app starts online", uiState.autoSyncEnabled, onAutoSyncChanged)
+                    ToggleRow("Auto sync", "Check for new trips and city updates every 15 minutes", uiState.autoSyncEnabled, onAutoSyncChanged)
                     Text("Cache expiration", style = MaterialTheme.typography.titleSmall)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -128,24 +154,11 @@ fun SettingsScreen(
                 }
             }
             item {
-                SettingsSection("Demo controls") {
-                    Text(
-                        "Restore the original three cities and nine places for a clean portfolio walkthrough.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = onRequestReset,
-                        enabled = !uiState.isWorking,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Reset demo data") }
-                }
-            }
-            item {
                 SettingsSection("About") {
                     Text("RoamReady")
-                    Text("Offline-first Android architecture showcase · Version 1.0.0")
+                    Text("Offline-first travel guide · Version 1.1.0")
                     Text(
-                        "Room is the source of truth. Remote responses are cached before the UI can observe them.",
+                        "Room is the source of truth. Your changes are saved here first and synced with the RoamReady API; cities arrive as offline packs.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

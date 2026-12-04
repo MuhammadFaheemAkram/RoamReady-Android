@@ -6,7 +6,11 @@ data class SettingsUiState(
     val autoSyncEnabled: Boolean = true,
     val cacheExpirationMillis: Long = CacheExpirationOption.ONE_DAY.millis,
     val isWorking: Boolean = false,
-    val showResetDialog: Boolean = false,
+    /** 7A: who is signed in, and how many changes haven't reached the server yet. */
+    val accountName: String = "",
+    val accountEmail: String = "",
+    val pendingChanges: Int = 0,
+    val showSignOutDialog: Boolean = false,
     val errorMessage: String? = null,
 )
 

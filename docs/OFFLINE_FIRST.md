@@ -26,7 +26,7 @@ The repository fetches before replacing rows. A request failure therefore cannot
 
 ## User-owned offline data
 
-Saved places and itinerary items store snapshots instead of foreign-keying replaceable cache rows. Clearing downloaded content therefore keeps these records readable. Reset Demo Data is a separate, confirmed action that intentionally clears demo user state.
+Saved places and itinerary items store snapshots instead of foreign-keying replaceable cache rows. Clearing downloaded content therefore keeps these records readable. 7A: they are also synced with the server through an outbox (see SYNC_STRATEGY.md), and removed from the phone only on sign-out.
 
 ## Stale data
 

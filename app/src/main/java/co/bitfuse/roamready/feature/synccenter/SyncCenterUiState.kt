@@ -12,6 +12,8 @@ data class SyncCenterUiState(
     val cachedPlacesCount: Int = 0,
     val savedPlacesCount: Int = 0,
     val pendingLocalChangesCount: Int = 0,
+    /** 7A: the last change the server refused (or the last sync error). */
+    val lastSyncError: String? = null,
     val logs: List<SyncLogUiModel> = emptyList(),
     val showClearCacheDialog: Boolean = false,
     val errorMessage: String? = null,

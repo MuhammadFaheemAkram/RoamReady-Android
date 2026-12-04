@@ -6,6 +6,6 @@ import javax.inject.Inject
 class RemovePlaceFromItineraryUseCase @Inject constructor(
     private val repository: ItineraryRepository,
 ) {
-    suspend operator fun invoke(itineraryId: String, placeId: String) =
-        repository.removePlace(itineraryId, placeId)
+    /** 7A: names the STOP (its own id), as the server's REMOVE_STOP does. */
+    suspend operator fun invoke(stopId: String) = repository.removeStop(stopId)
 }

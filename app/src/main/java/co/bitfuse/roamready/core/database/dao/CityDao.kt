@@ -23,11 +23,21 @@ interface CityDao {
     @Query("SELECT COUNT(*) FROM cities")
     suspend fun count(): Int
 
+    @Query("SELECT id FROM cities")
+    suspend fun getAllIds(): List<String>
+
     @Upsert
     suspend fun upsertCities(cities: List<CityEntity>)
 
     @Upsert
     suspend fun upsertCity(city: CityEntity)
+
+    @Query("DELETE FROM cities WHERE id = :cityId")
+    suspend fun delete(cityId: String)
+
+    /** 7A: the server confirmed the catalog is current (a manifest check). */
+    @Query("UPDATE cities SET lastUpdated = :confirmedAt")
+    suspend fun markAllConfirmed(confirmedAt: Long)
 
     @Query("DELETE FROM cities")
     suspend fun deleteAll()

@@ -17,19 +17,29 @@ class SettingsScreenTest {
     fun settingsControlsAreDisplayed() {
         composeRule.setContent { SettingsTestContent(SettingsUiState()) }
 
-        composeRule.onNodeWithText("Dark mode").assertIsDisplayed()
-        composeRule.onNodeWithText("Auto sync").assertIsDisplayed()
-        composeRule.onNodeWithText("24 hours").assertIsDisplayed()
-        composeRule.onNodeWithText("Reset demo data").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sign out").assertIsDisplayed()
+        composeRule.onNodeWithText("Dark mode").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Auto sync").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("24 hours").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun resetConfirmationExplainsWhatIsRetained() {
-        composeRule.setContent { SettingsTestContent(SettingsUiState(showResetDialog = true)) }
+    fun accountCardShowsWhoIsSignedIn() {
+        composeRule.setContent {
+            SettingsTestContent(SettingsUiState(accountName = "Demo Traveller", accountEmail = "demo@roamready.app", pendingChanges = 2))
+        }
 
-        composeRule.onNodeWithText("Reset RoamReady demo?").assertIsDisplayed()
-        composeRule.onNodeWithText("Theme and cache preferences will stay.", substring = true)
-            .assertIsDisplayed()
+        composeRule.onNodeWithText("Demo Traveller").assertIsDisplayed()
+        composeRule.onNodeWithText("demo@roamready.app").assertIsDisplayed()
+        composeRule.onNodeWithText("2 changes waiting to sync.").assertIsDisplayed()
+    }
+
+    @Test
+    fun signOutWarnsAboutUnsentChanges() {
+        composeRule.setContent { SettingsTestContent(SettingsUiState(showSignOutDialog = true, pendingChanges = 3)) }
+
+        composeRule.onNodeWithText("Sign out?").assertIsDisplayed()
+        composeRule.onNodeWithText("3 changes haven't reached the server yet", substring = true).assertIsDisplayed()
     }
 
     @androidx.compose.runtime.Composable
@@ -43,9 +53,9 @@ class SettingsScreenTest {
                 onAutoSyncChanged = {},
                 onCacheExpirationChanged = {},
                 onClearCache = {},
-                onRequestReset = {},
-                onConfirmReset = {},
-                onCancelReset = {},
+                onRequestSignOut = {},
+                onConfirmSignOut = {},
+                onCancelSignOut = {},
                 onDismissError = {},
             )
         }

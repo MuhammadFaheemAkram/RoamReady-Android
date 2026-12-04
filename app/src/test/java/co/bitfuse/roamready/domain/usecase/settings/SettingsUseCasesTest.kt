@@ -27,13 +27,4 @@ class SettingsUseCasesTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
-
-    @Test
-    fun `reset use case delegates to settings repository`() = runTest {
-        val repository = FakeSettingsRepository()
-
-        ResetDemoDataUseCase(repository)()
-
-        assertEquals(1, repository.resetCalls)
-    }
 }

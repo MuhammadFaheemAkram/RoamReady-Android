@@ -51,10 +51,8 @@ class SyncCenterScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Clear downloaded cache?").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Cached cities and places will be removed. Saved places and itinerary data will stay on this device.",
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Clear downloaded cities?").assertIsDisplayed()
+        composeRule.onNodeWithText("Your saved places and trips stay", substring = true).assertIsDisplayed()
     }
 
     private fun state() = SyncCenterUiState(

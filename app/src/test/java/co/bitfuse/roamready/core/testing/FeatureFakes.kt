@@ -2,7 +2,9 @@ package co.bitfuse.roamready.core.testing
 
 import co.bitfuse.roamready.core.common.time.Clock
 import co.bitfuse.roamready.domain.model.CacheStatus
+import co.bitfuse.roamready.domain.model.Account
 import co.bitfuse.roamready.domain.model.AppSettings
+import co.bitfuse.roamready.domain.model.AuthSession
 import co.bitfuse.roamready.domain.model.City
 import co.bitfuse.roamready.domain.model.Itinerary
 import co.bitfuse.roamready.domain.model.ItineraryPlace
@@ -10,6 +12,7 @@ import co.bitfuse.roamready.domain.model.Place
 import co.bitfuse.roamready.domain.model.PlaceCategory
 import co.bitfuse.roamready.domain.model.SyncLog
 import co.bitfuse.roamready.domain.model.SyncState
+import co.bitfuse.roamready.domain.repository.AuthRepository
 import co.bitfuse.roamready.domain.repository.CityRepository
 import co.bitfuse.roamready.domain.repository.ItineraryRepository
 import co.bitfuse.roamready.domain.repository.PlaceRepository
@@ -96,7 +99,6 @@ class FakeSyncRepository : SyncRepository {
 
 class FakeSettingsRepository : SettingsRepository {
     val settings = MutableStateFlow(AppSettings(isFirstLaunch = false))
-    var resetCalls = 0
     var failure: Throwable? = null
 
     override fun observeSettings(): Flow<AppSettings> = settings
@@ -121,24 +123,23 @@ class FakeSettingsRepository : SettingsRepository {
         it.copy(isFirstLaunch = isFirstLaunch)
     }
 
-    override suspend fun resetDemoData() {
-        failure?.let { throw it }
-        resetCalls++
-    }
-
     private fun update(transform: (AppSettings) -> AppSettings) {
         failure?.let { throw it }
         settings.value = transform(settings.value)
     }
 }
 
+/** 7A: stops have their own ids ("stop-<placeId>" here) and are kept in list order. */
 class FakeItineraryRepository : ItineraryRepository {
     val itineraries = MutableStateFlow<List<Itinerary>>(emptyList())
     val placeCatalog = mutableMapOf<String, Place>()
     val createdIds = mutableListOf<String>()
     val addedPlaces = mutableListOf<Pair<String, String>>()
-    val removedPlaces = mutableListOf<Pair<String, String>>()
-    val visitedUpdates = mutableListOf<Triple<String, String, Boolean>>()
+    val removedStops = mutableListOf<String>()
+    val visitedUpdates = mutableListOf<Pair<String, Boolean>>()
+    val renames = mutableListOf<Pair<String, String>>()
+    val deletedIds = mutableListOf<String>()
+    val moves = mutableListOf<Pair<String, Int>>()
 
     override fun observeItineraries(): Flow<List<Itinerary>> = itineraries
     override fun observeItinerary(itineraryId: String): Flow<Itinerary?> =
@@ -149,38 +150,73 @@ class FakeItineraryRepository : ItineraryRepository {
         itineraries.value = itineraries.value + Itinerary(id, title, cityId, emptyList())
     }
 
+    override suspend fun renameItinerary(itineraryId: String, title: String) {
+        renames += itineraryId to title
+        updateTrip(itineraryId) { it.copy(title = title) }
+    }
+
+    override suspend fun deleteItinerary(itineraryId: String) {
+        deletedIds += itineraryId
+        itineraries.value = itineraries.value.filterNot { it.id == itineraryId }
+    }
+
     override suspend fun addPlace(itineraryId: String, placeId: String) {
         addedPlaces += itineraryId to placeId
         val place = requireNotNull(placeCatalog[placeId])
-        itineraries.value = itineraries.value.map { itinerary ->
-            if (itinerary.id == itineraryId) {
-                itinerary.copy(
-                    places = itinerary.places + ItineraryPlace(place, itinerary.places.size, false),
-                )
-            } else itinerary
+        updateTrip(itineraryId) { trip ->
+            trip.copy(places = trip.places + ItineraryPlace("stop-$placeId", place, "k${trip.places.size}", false))
         }
     }
 
-    override suspend fun removePlace(itineraryId: String, placeId: String) {
-        removedPlaces += itineraryId to placeId
-        itineraries.value = itineraries.value.map { itinerary ->
-            if (itinerary.id == itineraryId) {
-                itinerary.copy(places = itinerary.places.filterNot { it.place.id == placeId })
-            } else itinerary
+    override suspend fun removeStop(stopId: String) {
+        removedStops += stopId
+        itineraries.value = itineraries.value.map { trip -> trip.copy(places = trip.places.filterNot { it.stopId == stopId }) }
+    }
+
+    override suspend fun markVisited(stopId: String, isVisited: Boolean) {
+        visitedUpdates += stopId to isVisited
+        itineraries.value = itineraries.value.map { trip ->
+            trip.copy(places = trip.places.map { if (it.stopId == stopId) it.copy(isVisited = isVisited) else it })
         }
     }
 
-    override suspend fun markVisited(itineraryId: String, placeId: String, isVisited: Boolean) {
-        visitedUpdates += Triple(itineraryId, placeId, isVisited)
-        itineraries.value = itineraries.value.map { itinerary ->
-            if (itinerary.id == itineraryId) {
-                itinerary.copy(
-                    places = itinerary.places.map { item ->
-                        if (item.place.id == placeId) item.copy(isVisited = isVisited) else item
-                    },
-                )
-            } else itinerary
+    override suspend fun moveStop(stopId: String, offset: Int) {
+        moves += stopId to offset
+        itineraries.value = itineraries.value.map { trip ->
+            val from = trip.places.indexOfFirst { it.stopId == stopId }
+            val to = from + offset
+            if (from < 0 || to !in trip.places.indices) return@map trip
+            val reordered = trip.places.toMutableList()
+            reordered.add(to, reordered.removeAt(from))
+            trip.copy(places = reordered)
         }
+    }
+
+    private fun updateTrip(itineraryId: String, change: (Itinerary) -> Itinerary) {
+        itineraries.value = itineraries.value.map { if (it.id == itineraryId) change(it) else it }
+    }
+}
+
+/** 7A: a signed-in traveller, without a server. */
+class FakeAuthRepository(
+    account: Account? = Account(id = "u1", email = "demo@roamready.app", name = "Demo Traveller", role = "TRAVELLER"),
+) : AuthRepository {
+    val session = MutableStateFlow(account?.let { AuthSession(it) })
+    var logoutCalls = 0
+
+    override fun observeSession(): Flow<AuthSession?> = session
+
+    override suspend fun login(email: String, password: String): AuthSession {
+        val signedIn = AuthSession(Account("u1", email, "Demo Traveller", "TRAVELLER"))
+        session.value = signedIn
+        return signedIn
+    }
+
+    override suspend fun signUp(name: String, email: String, password: String): AuthSession = login(email, password)
+
+    override suspend fun logout() {
+        logoutCalls++
+        session.value = null
     }
 }
 

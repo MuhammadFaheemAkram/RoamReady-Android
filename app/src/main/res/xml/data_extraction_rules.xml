@@ -1,16 +1,16 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. The same exclusions as backup_rules.xml (see there why). -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Default backup behavior is intentional until user-data policy is finalized. -->
+        <exclude domain="file" path="datastore/roamready_auth.preferences_pb" />
+        <exclude domain="file" path="datastore/roamready_installation.preferences_pb" />
+        <exclude domain="file" path="datastore/roamready_session.preferences_pb" />
+        <exclude domain="database" path="roamready.db" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="datastore/roamready_auth.preferences_pb" />
+        <exclude domain="file" path="datastore/roamready_installation.preferences_pb" />
+        <exclude domain="file" path="datastore/roamready_session.preferences_pb" />
+        <exclude domain="database" path="roamready.db" />
     </device-transfer>
-    -->
 </data-extraction-rules>

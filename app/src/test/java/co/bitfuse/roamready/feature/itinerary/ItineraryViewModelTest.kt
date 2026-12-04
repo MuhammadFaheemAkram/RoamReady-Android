@@ -10,9 +10,12 @@ import co.bitfuse.roamready.core.testing.cachedPlace
 import co.bitfuse.roamready.domain.usecase.city.ObserveCitiesUseCase
 import co.bitfuse.roamready.domain.usecase.itinerary.AddPlaceToItineraryUseCase
 import co.bitfuse.roamready.domain.usecase.itinerary.CreateItineraryUseCase
+import co.bitfuse.roamready.domain.usecase.itinerary.DeleteItineraryUseCase
 import co.bitfuse.roamready.domain.usecase.itinerary.MarkPlaceVisitedUseCase
+import co.bitfuse.roamready.domain.usecase.itinerary.MoveStopUseCase
 import co.bitfuse.roamready.domain.usecase.itinerary.ObserveItineraryUseCase
 import co.bitfuse.roamready.domain.usecase.itinerary.RemovePlaceFromItineraryUseCase
+import co.bitfuse.roamready.domain.usecase.itinerary.RenameItineraryUseCase
 import co.bitfuse.roamready.domain.usecase.saved.ObserveSavedPlacesUseCase
 import co.bitfuse.roamready.domain.usecase.sync.ObserveSyncStateUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +49,9 @@ class ItineraryViewModelTest {
             addPlace = AddPlaceToItineraryUseCase(itineraryRepository),
             removePlace = RemovePlaceFromItineraryUseCase(itineraryRepository),
             markVisited = MarkPlaceVisitedUseCase(itineraryRepository),
+            renameItinerary = RenameItineraryUseCase(itineraryRepository),
+            deleteItinerary = DeleteItineraryUseCase(itineraryRepository),
+            moveStop = MoveStopUseCase(itineraryRepository),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
         advanceUntilIdle()
@@ -61,11 +67,12 @@ class ItineraryViewModelTest {
         advanceUntilIdle()
         assertEquals("Belém Tower", viewModel.uiState.value.itineraries.single().places.single().name)
 
-        viewModel.markVisited(itineraryId, place.id, true)
+        val stopId = viewModel.uiState.value.itineraries.single().places.single().stopId
+        viewModel.markVisited(stopId, true)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.itineraries.single().places.single().isVisited)
 
-        viewModel.removePlace(itineraryId, place.id)
+        viewModel.removeStop(stopId)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.itineraries.single().places.isEmpty())
     }

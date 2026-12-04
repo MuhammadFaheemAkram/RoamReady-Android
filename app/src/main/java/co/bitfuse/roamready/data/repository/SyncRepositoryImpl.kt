@@ -5,54 +5,64 @@ import co.bitfuse.roamready.core.common.dispatcher.IoDispatcher
 import co.bitfuse.roamready.core.common.time.Clock
 import co.bitfuse.roamready.core.database.RoamReadyDatabase
 import co.bitfuse.roamready.core.database.dao.CityDao
+import co.bitfuse.roamready.core.database.dao.PendingOperationDao
 import co.bitfuse.roamready.core.database.dao.PlaceDao
 import co.bitfuse.roamready.core.database.dao.SavedPlaceDao
 import co.bitfuse.roamready.core.database.dao.SyncDao
+import co.bitfuse.roamready.core.database.dao.SyncStateDao
 import co.bitfuse.roamready.core.database.entity.SyncLogEntity
+import co.bitfuse.roamready.core.database.entity.SyncStateEntity
 import co.bitfuse.roamready.core.datastore.RoamReadyPreferencesDataSource
 import co.bitfuse.roamready.core.datastore.SyncPreferences
 import co.bitfuse.roamready.core.network.NetworkMonitor
 import co.bitfuse.roamready.core.network.OfflineException
-import co.bitfuse.roamready.core.network.TravelApiService
+import co.bitfuse.roamready.core.sync.SyncEngine
+import co.bitfuse.roamready.core.sync.SyncResult
 import co.bitfuse.roamready.data.mapper.toDomain
-import co.bitfuse.roamready.data.mapper.toEntity
 import co.bitfuse.roamready.domain.model.CachePolicy
 import co.bitfuse.roamready.domain.model.SyncLog
 import co.bitfuse.roamready.domain.model.SyncState
 import co.bitfuse.roamready.domain.repository.SyncRepository
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
+/**
+ * The Sync Center's view of things (7A).
+ *
+ * "Sync all now" runs THE sync (SyncEngine: push my changes, pull everyone
+ * else's, then the city packs) right away, so the screen can show the
+ * result; WorkManager runs the same thing in the background.
+ */
 class SyncRepositoryImpl @Inject constructor(
     private val database: RoamReadyDatabase,
     private val cityDao: CityDao,
     private val placeDao: PlaceDao,
     private val savedPlaceDao: SavedPlaceDao,
     private val syncDao: SyncDao,
-    private val api: TravelApiService,
+    private val syncStateDao: SyncStateDao,
+    private val pendingOperationDao: PendingOperationDao,
+    private val syncEngine: SyncEngine,
     private val networkMonitor: NetworkMonitor,
     private val preferences: RoamReadyPreferencesDataSource,
     private val clock: Clock,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : SyncRepository {
-    private val isSyncing = MutableStateFlow(false)
 
     override fun observeSyncState(): Flow<SyncState> {
         val connection = combine(
             networkMonitor.isOnline,
-            isSyncing,
+            syncEngine.isSyncing,
             preferences.syncPreferences,
-        ) { isOnline, syncing, metadata -> ConnectionState(isOnline, syncing, metadata) }
+            syncStateDao.observe(),
+            pendingOperationDao.observeCount(),
+        ) { isOnline, syncing, metadata, state, pending ->
+            ConnectionState(isOnline, syncing, metadata, state?.lastError, pending)
+        }
 
         val cache = combine(
             cityDao.observeCount(),
@@ -84,6 +94,8 @@ class SyncRepositoryImpl @Inject constructor(
                 cachedCitiesCount = metrics.cityCount,
                 cachedPlacesCount = metrics.placeCount,
                 savedPlacesCount = metrics.savedCount,
+                pendingLocalChangesCount = state.pending,
+                lastError = state.lastError,
             )
         }
     }
@@ -92,61 +104,33 @@ class SyncRepositoryImpl @Inject constructor(
         syncDao.observeLogs().map { logs -> logs.map { it.toDomain() } }
 
     override suspend fun syncAll(): Result<Unit> = withContext(ioDispatcher) {
-        if (!isSyncing.compareAndSet(expect = false, update = true)) {
-            return@withContext Result.failure(IllegalStateException("Sync already in progress"))
-        }
-        try {
-            if (!networkMonitor.isOnline.first()) throw OfflineException()
-            val cachedAt = clock.currentTimeMillis()
-            val cities = api.getCities()
-            val places = coroutineScope {
-                cities.map { city -> async { api.getPlaces(city.id) } }.awaitAll().flatten()
-            }
-            database.withTransaction {
-                placeDao.deleteAll()
-                cityDao.deleteAll()
-                cityDao.upsertCities(cities.map { it.toEntity(cachedAt) })
-                placeDao.upsertPlaces(places.map { it.toEntity(cachedAt) })
-            }
-            preferences.recordSuccessfulSync(clock.currentTimeMillis())
-            syncDao.insertLog(
-                SyncLogEntity(
-                    timestamp = clock.currentTimeMillis(),
-                    operation = "SYNC_ALL",
-                    isSuccess = true,
-                    message = "Cached ${cities.size} cities and ${places.size} places",
-                ),
-            )
-            Result.success(Unit)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (throwable: Throwable) {
-            preferences.recordFailedSync(clock.currentTimeMillis())
-            syncDao.insertLog(
-                SyncLogEntity(
-                    timestamp = clock.currentTimeMillis(),
-                    operation = "SYNC_ALL",
-                    isSuccess = false,
-                    message = throwable.message ?: "Unknown sync failure",
-                ),
-            )
-            Result.failure(throwable)
-        } finally {
-            isSyncing.value = false
+        if (!networkMonitor.isOnline.first()) return@withContext Result.failure(OfflineException())
+        when (val result = syncEngine.sync()) {
+            SyncResult.Success -> Result.success(Unit)
+            is SyncResult.Retry -> Result.failure(IllegalStateException(result.message))
+            SyncResult.NotLoggedIn -> Result.failure(IllegalStateException("Sign in to sync."))
         }
     }
 
+    /**
+     * Forget the downloaded catalog (cities, places, which packs we hold, the
+     * manifest's ETag): the next sync downloads every pack again. Saved
+     * places and trips are MY data and stay.
+     */
     override suspend fun clearCache() = withContext(ioDispatcher) {
         database.withTransaction {
             placeDao.deleteAll()
             cityDao.deleteAll()
+            database.cityPackDao().deleteAll()
+            val state = syncStateDao.get() ?: SyncStateEntity()
+            syncStateDao.upsert(state.copy(manifestEtag = null))
         }
         syncDao.insertLog(
             SyncLogEntity(
                 timestamp = clock.currentTimeMillis(),
                 operation = "CLEAR_CACHE",
                 isSuccess = true,
-                message = "Cleared city and place cache; retained local user data",
+                message = "Cleared the city packs; kept your saved places and trips",
             ),
         )
     }
@@ -155,6 +139,8 @@ class SyncRepositoryImpl @Inject constructor(
         val isOnline: Boolean,
         val isSyncing: Boolean,
         val metadata: SyncPreferences,
+        val lastError: String?,
+        val pending: Int,
     )
 
     private data class CacheMetrics(

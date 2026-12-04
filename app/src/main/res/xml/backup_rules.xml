@@ -1,13 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 and older (Android 12+ reads data_extraction_rules.xml).
+    7A: what must NOT travel to another phone in a backup:
+      - the login (roamready_auth): encrypted with a key that never leaves
+        THIS phone, so restored it's unreadable anyway; and a session belongs
+        to one installation;
+      - this installation's id (roamready_installation): a restore is a NEW
+        installation;
+      - who is signed in (roamready_session);
+      - the database: the server has your trips and saved places; a restored
+        outbox could replay old changes, and a restored pull cursor would skip
+        everything that happened since the backup.
+    Theme and other preferences (roamready_preferences) are fine to restore.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="file" path="datastore/roamready_auth.preferences_pb" />
+    <exclude domain="file" path="datastore/roamready_installation.preferences_pb" />
+    <exclude domain="file" path="datastore/roamready_session.preferences_pb" />
+    <exclude domain="database" path="roamready.db" />
 </full-backup-content>

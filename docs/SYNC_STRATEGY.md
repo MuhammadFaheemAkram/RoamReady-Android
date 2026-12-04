@@ -1,29 +1,54 @@
 # Sync strategy
 
-## Manual refresh
+Phase 7A replaced the fake service with the RoamReady API. Two kinds of data
+sync in two different ways.
 
-Feature refreshes and Sync Center call repository use cases. Repositories check `NetworkMonitor`, fetch DTOs, and transactionally update Room. UI changes only after Room emits.
+## The catalog: city packs
 
-## Sync all
+Cities and places are everyone's data, read-only for travellers. They arrive as
+**packs**: one gzipped JSON file per city (the city and all its places), named
+by its SHA-256 and never changed.
 
-`SyncRepository.syncAll` fetches cities, requests place lists concurrently, then replaces both cache tables in one transaction. It prevents overlapping full syncs, records timestamps in DataStore, and stores success/failure logs in Room.
+1. `GET /packs/manifest` with `If-None-Match: <our ETag>`. Usually a **304**: nothing changed anywhere.
+2. Otherwise, for each city whose `sha256` differs from `city_packs`: download the file, gunzip, check its SHA-256, and replace the city and its places in ONE transaction.
+3. Cities that left the manifest were retired and are removed (trips and saved places keep their snapshots).
+4. The new ETag is saved only when every pack is installed, so a failed download is retried by the next check.
 
-## Startup auto-sync
+A city's refresh button and "Sync all" use the same path (`PackSync`).
 
-When enabled, `StartupSyncCoordinator` evaluates local sync state after first-launch seeding. It syncs only when the device is online and cache status is not fresh. Disabling auto-sync leaves all synchronization under explicit user control.
+## My data: an outbox and a pull cursor
+
+Saved places and trips belong to the account.
+
+- **Every change** goes through `LocalWriter`: the Room row AND an operation (`SAVE_PLACE`, `CREATE_TRIP`, `ADD_STOP`, `MOVE_STOP`, `SET_STOP_VISITED`, …) in `pending_operations`, in ONE transaction. The screen updates at once; nothing waits for the network.
+- **Push:** the outbox, oldest first, 100 per request. Each operation has an `opId` made once, so a retried push isn't applied twice. APPLIED and REJECTED are both removed from the outbox; a rejection's message is shown in the Sync Center.
+- **Pull:** changes since the cursor, page by page; each page and the new cursor are saved in one transaction.
+- **After a rejection** (or `SYNC_RESET_REQUIRED`, or the first sync after sign-in) the pull starts from the beginning and the server's copy replaces ours, except rows with operations still waiting.
+- **A pulled change is not applied over a row with a pending operation**: that row is newer here, and the next pull brings the merged result. Deletions always apply.
+
+## When it runs (WorkManager)
+
+| Trigger | Work |
+| --- | --- |
+| A local change | `requestSync()`: one sync 2 s later (ten taps = one sync) |
+| Sign-in, app start while signed in | `syncNow()` |
+| Auto sync on | every 15 minutes |
+| "Sync all now" | the same `SyncEngine.sync()`, run directly to show its result |
+
+Every work request needs a network connection (it waits otherwise, even after
+the app is closed) and backs off exponentially (10 s, 20 s, 40 s…) after a
+failure. A `Mutex` keeps two syncs from overlapping. Sign-out cancels all of it.
 
 ## Network state
 
-The app depends on the `NetworkMonitor` interface. The fake implementation starts online and can be controlled in tests. A production version could adapt `ConnectivityManager` without changing repository or UI contracts.
+`ConnectivityNetworkMonitor` turns `ConnectivityManager` callbacks into a
+`Flow<Boolean>` (offline banner, button states). "Online" doesn't promise the
+API answers; the sync treats those failures as retryable.
 
 ## Failure handling
 
-- Network and API failures are returned as `Result` values.
-- Existing Room rows are preserved.
-- Last failure time and a local sync log are recorded.
-- ViewModels expose durable error text and one-time snackbar effects.
-- Coroutine cancellation is rethrown rather than converted into an application error.
-
-## Retry and background ideas
-
-WorkManager is intentionally deferred. A production extension should use a unique periodic work request, require network connectivity, respect the auto-sync preference, apply exponential backoff, and invoke the same repository sync path. Manual retry should remain available and must not enqueue duplicate work.
+- Offline / timeout / 5xx / 429: the sync stops, nothing is lost, WorkManager retries.
+- 401 after a failed refresh: signed out (the session gate shows sign-in).
+- A malformed push (422): sent one operation at a time; only the bad one is dropped.
+- A pack that fails its hash: not installed; the next sync downloads it again.
+- An unreadable answer or a newer pack format: the Sync Center asks to update the app.

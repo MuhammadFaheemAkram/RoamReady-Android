@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization) // 7A: the API's JSON
 }
 
 android {
@@ -17,10 +18,18 @@ android {
         applicationId = "co.bitfuse.roamready"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0" // 7A: the RoamReady API
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // The RoamReady API (7A). The emulator reaches the Mac as 10.0.2.2.
+        // A phone: -ProamreadyApiBaseUrl=http://192.168.x.x:8010/api/v1/
+        // (or `adb reverse tcp:8010 tcp:8010` and http://127.0.0.1:8010/api/v1/).
+        // The Docker stack (Phase 8) is behind nginx: http://10.0.2.2:8090/api/v1/
+        val apiBaseUrl = providers.gradleProperty("roamreadyApiBaseUrl")
+            .getOrElse("http://10.0.2.2:8010/api/v1/")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildTypes {
@@ -31,13 +40,22 @@ android {
         }
     }
     compileOptions {
+        // 7A: java.time (Instant, ISO-8601) on minSdk 24.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
         compose = true
+        buildConfig = true // 7A: API_BASE_URL
     }
 }
+
+// 7A: MigrationTest reads the exported schemas (app/schemas/) as test assets,
+// and the device tests' fake server answers with the API answers recorded
+// for ApiContractTest (src/test/resources/contract/*.json).
+android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/src/test/resources")
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -61,17 +79,26 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)
+    // 7A: the API, the background sync
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp.logging.interceptor)
+    implementation(libs.androidx.work.runtime.ktx)
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

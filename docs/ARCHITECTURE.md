@@ -33,7 +33,7 @@ Every content observation comes from Room. Settings and sync timestamps come fro
 
 ## Dependency injection
 
-Hilt modules provide the database/DAOs, DataStore, dispatchers/scopes, fake API, network monitor, repositories, and synchronization services. Constructor injection keeps ViewModels and use cases straightforward to test with fakes.
+Hilt modules provide the database/DAOs, DataStore, dispatchers/scopes, the Retrofit API and its two OkHttp clients (7A), the token store, the network monitor, repositories, and the sync scheduler. Constructor injection keeps ViewModels and use cases straightforward to test with fakes.
 
 ## Trade-offs
 

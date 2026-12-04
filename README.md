@@ -2,6 +2,8 @@
 
 RoamReady is a production-inspired offline-first Android travel guide. It is a portfolio project for learning modern Android architecture, practicing resilient data flows, and discussing practical offline trade-offs in interviews.
 
+**This branch (`feature/api-binding`, Phase 7A)** connects the app to the real RoamReady API (`~/BitFuse/Python/roamready-api`): accounts, offline city packs, and saved places and trips synced across devices. `main` keeps the original fake-service version. See [Backend integration](docs/BACKEND_INTEGRATION.md) and [Phase 7A](docs/PHASE_7A_SUMMARY.md).
+
 The central rule is simple:
 
 > The UI observes Room. The remote API updates Room. The remote API never drives the UI directly.
@@ -21,7 +23,10 @@ Travel is exactly when connectivity becomes unreliable, expensive, or unavailabl
 - Manually refresh all remote content through a transactional Room update.
 - Clear replaceable cache while retaining saved places and itineraries.
 - Persist dark mode, dynamic color, auto-sync, and cache expiration settings.
-- Reset the app to deterministic demo data for portfolio walkthroughs.
+- (7A) Sign in or create an account; the app is behind a session gate.
+- (7A) Download cities as offline packs: one manifest check, only changed cities, each verified with SHA-256.
+- (7A) Sync saved places and trips across devices through an outbox (works offline, sends later) and a pull cursor.
+- (7A) Rename, delete and reorder trips; trips shared with you show your role.
 
 ## Tech stack
 
@@ -32,7 +37,8 @@ Travel is exactly when connectivity becomes unreliable, expensive, or unavailabl
 - Room with exported schema history
 - DataStore Preferences
 - Navigation Compose
-- Fake Retrofit-style API and network-monitor abstractions
+- (7A) Retrofit, OkHttp, kotlinx.serialization; WorkManager; Android Keystore
+- ConnectivityManager-backed network monitoring
 - JUnit, Turbine, Room instrumentation tests, and Compose UI tests
 - GitHub Actions CI
 
@@ -90,23 +96,23 @@ co.bitfuse.roamready/
 └── di/               # Hilt modules
 ```
 
-## Fake API
+## The API (7A)
 
-`TravelApiService` looks like a small Retrofit service but is implemented by `FakeTravelApiService`. It serves hardcoded Lisbon, Kyoto, and Cape Town data after an artificial delay. Its error flag is false by default and can be changed for failure demonstrations. Replacing it with Retrofit would not change the UI contract because repositories still write responses to Room first.
+Up to Phase 6 a fake service served three hardcoded cities. Phase 7A replaced it with `RoamReadyApi` (Retrofit) against the RoamReady API, without changing the central rule: repositories still write responses to Room first, and the UI still only observes Room. The catalog arrives as city packs; saved places and trips sync through an outbox of operations. Run the API and point the app at it as described in [Backend integration](docs/BACKEND_INTEGRATION.md).
 
 ## Room cache and local ownership
 
-Cities and places are replaceable remote cache. Saved places and itinerary places are denormalized local snapshots, so normal cache eviction cannot destroy user-owned offline data. Reset Demo Data is intentionally broader and clearly confirms that it will remove user-created demo state.
+Cities and places are replaceable remote cache (from packs). Saved places and trip stops are denormalized snapshots, so normal cache eviction cannot destroy user-owned offline data. They belong to the signed-in account: synced with the server, and removed from the phone on sign-out (after a warning if changes are still unsent).
 
 The Room schema is exported to [`app/schemas`](app/schemas) for review and future migrations. See [Data model](docs/DATA_MODEL.md).
 
 ## Sync strategy
 
-- Manual refresh fetches first and replaces cache rows transactionally only after a successful response.
-- Manual “Sync all” downloads all cities and their places, records success or failure timestamps in DataStore, and writes a Room sync log.
-- Startup auto-sync runs only when enabled, online, and the cache is not fresh.
-- Cache clearing removes remote city/place rows but retains saved and itinerary snapshots.
-- WorkManager is not used yet: the fake local service does not justify periodic background work. The extension path is documented with constraints and backoff in [Sync strategy](docs/SYNC_STRATEGY.md).
+- Every change to saved places and trips writes the Room row and an operation in the outbox in one transaction; WorkManager sends it when online.
+- One sync = push the outbox, pull what changed since the cursor, then check the pack manifest and download only the cities that changed.
+- It runs 2 s after a change, at sign-in and app start, every 15 minutes with Auto sync, and from "Sync all now".
+- Cache clearing removes the downloaded cities (they come back at the next sync) but keeps saved places and trips.
+- Details: [Sync strategy](docs/SYNC_STRATEGY.md).
 
 ## Cache policy
 
@@ -132,7 +138,7 @@ Use a current Android Studio release and JDK 17:
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-The test suite covers cache calculation, search/filter behavior, settings updates, refresh and sync behavior, Flow emissions, Room CRUD, ViewModel state/effects, and Compose state rendering. See [Testing](docs/TESTING.md).
+The test suite covers cache calculation, search/filter behavior, settings updates, refresh and sync behavior, Flow emissions, Room CRUD, ViewModel state/effects, and Compose state rendering. 7A adds API contract tests on recorded answers, the sort-key port checked against the server's own outputs, the v1 → v2 migration, and the sync engine against a fake server. See [Testing](docs/TESTING.md).
 
 ## Screenshots
 
@@ -147,11 +153,12 @@ Screenshot capture guidance and placeholders are in [Screenshots](docs/SCREENSHO
 - [Testing](docs/TESTING.md)
 - [Data model](docs/DATA_MODEL.md)
 - [Roadmap](docs/ROADMAP.md)
-- [Phase summaries](docs/PHASE_6_SUMMARY.md)
+- [Backend integration](docs/BACKEND_INTEGRATION.md)
+- [Phase summaries](docs/PHASE_6_SUMMARY.md), [Phase 7A](docs/PHASE_7A_SUMMARY.md)
 
 ## Roadmap
 
-All six planned implementation phases are complete. Future ideas include WorkManager-backed periodic sync, real Retrofit transport, itinerary reordering, migration tests, accessibility audits, and screenshot regression tests. Details live in [Roadmap](docs/ROADMAP.md).
+The six original phases are complete; Phase 7A (this branch) connects the RoamReady API. Phase 7B adds shared trips, trip planning, "Near me" and push. Details live in [Roadmap](docs/ROADMAP.md).
 
 ## Contributing
 
